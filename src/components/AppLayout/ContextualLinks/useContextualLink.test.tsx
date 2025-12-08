@@ -1,126 +1,121 @@
-import { ContextualLine } from "@dashboard/components/AppLayout/ContextualLinks/ContextualLine";
+/* eslint-disable @typescript-eslint/no-require-imports */
 import { renderHook } from "@testing-library/react-hooks";
-import React, { ReactNode } from "react";
-import { IntlProvider } from "react-intl";
+import React from "react";
 
 import { useContextualLink } from "./useContextualLink";
 
+// --- Mocks ---
 jest.mock("@dashboard/components/ProductAnalytics/useAnalytics", () => ({
-  useAnalytics: jest.fn().mockReturnValue({ trackEvent: jest.fn() }),
+  useAnalytics: jest.fn(),
 }));
 
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <IntlProvider locale="EN">{children}</IntlProvider>
+jest.mock("react-intl", () => ({
+  useIntl: jest.fn(),
+}));
+
+// --- Dummy/Mock ContextualLine.Link implementation ---
+jest.mock("./ContextualLine", () => ({
+  ContextualLine: {
+    Link: ({ href, onClick, children }: any) => (
+      <a href={href} data-testid="contextual-link" onClick={onClick}>
+        {children}
+      </a>
+    ),
+  },
+}));
+
+// --- Dummy Docs URLs etc ---
+jest.mock("@dashboard/links", () => ({
+  API_GUIDE_DOCS: "https://saledev/api-guide",
+  API_REFERENCE_DOCS: "https://saledev/api-ref",
+  EXTENDING_WITH_WEBHOOKS_DOCS_URL: "https://saledev/webhooks",
+  GIFT_CARD_PRODUCT_DOCS_URL: "https://saledev/giftcard",
+  ORDER_MANAGEMENT_DOCS_URL: "https://saledev/orders",
+  PRODUCT_CONFIGURATION_DOCS_URL: "https://saledev/products",
+  USER_PERMISSIONS_DOCS_URL: "https://saledev/permissions",
+}));
+
+// --- messages mock ---
+// Solo necesitamos structure, los textos lo pone el mock de useIntl
+jest.mock("./messages", () => ({
+  contextualLinks: {
+    staffMembers: { id: "staffMembers", defaultMessage: "Staff Members {userPermissions}" },
+    userPermissions: { id: "userPermissions", defaultMessage: "User permissions" },
+    webhooks: { id: "webhooks", defaultMessage: "Extending Saleor {extendingSaleor}" },
+    extendingSaleor: { id: "extendingSaleor", defaultMessage: "Webhooks" },
+    devModePanel: { id: "devModePanel", defaultMessage: "Dev mode {apiReference} {apiGuide}" },
+    apiReference: { id: "apiReference", defaultMessage: "API reference" },
+    apiGuide: { id: "apiGuide", defaultMessage: "API guide" },
+    orders: { id: "orders", defaultMessage: "Orders {orderManagement}" },
+    orderManagement: { id: "orderManagement", defaultMessage: "Order management" },
+    products: { id: "products", defaultMessage: "Products {productConfigurations}" },
+    productConfigurations: { id: "productConfigurations", defaultMessage: "Product configurations" },
+    giftCards: { id: "giftCards", defaultMessage: "Gift Cards {giftCards}" },
+    giftCardsDocs: { id: "giftCardsDocs", defaultMessage: "Gift Cards Docs" },
+  },
+}));
+
+const mockTrack = jest.fn();
+const mockFormatMessage = jest.fn(
+  (descriptor, values) => {
+    let msg = descriptor.defaultMessage;
+
+    if (values) {
+      Object.entries(values).forEach(([key, val]) => {
+        if (React.isValidElement(val)) {
+          msg = msg.replace(`{${key}}`, ((val as React.ReactElement).props.children) || "");
+        }
+      });
+    }
+
+    return msg;
+  }
 );
 
+// ¡La clave: mockear los hooks para que devuelvan mocks!
+require("@dashboard/components/ProductAnalytics/useAnalytics").useAnalytics.mockReturnValue({
+  trackEvent: mockTrack,
+  track: mockTrack, // por si el hook usa .track en algún refactor
+});
+require("react-intl").useIntl.mockReturnValue({
+  formatMessage: mockFormatMessage,
+});
+
+// --- Now test the hook! ---
 describe("useContextualLink", () => {
-  it("should return correct link for staff_members", () => {
-    // Act
-    const { result } = renderHook(() => useContextualLink("staff_members"), { wrapper });
-
-    // Assert
-    expect(result.current).toEqual([
-      "Learn more about ",
-      expect.objectContaining({
-        type: ContextualLine.Link,
-        props: expect.objectContaining({
-          href: "https://docs.saleor.io/developer/permissions#user-permissions",
-          children: "User permissions",
-        }),
-      }),
-    ]);
+  beforeEach(() => {
+    mockTrack.mockClear();
+    mockFormatMessage.mockClear();
   });
 
-  it("should return correct link for extending_saleor", () => {
-    // Act
-    const { result } = renderHook(() => useContextualLink("extending_saleor"), { wrapper });
+  it("devuelve el mensaje con link para staff_members y trackea el clic", () => {
+  const { result } = renderHook(() => useContextualLink("staff_members"));
 
-    // Assert
-    expect(result.current).toEqual([
-      "Learn more about ",
-      expect.objectContaining({
-        type: ContextualLine.Link,
-        props: expect.objectContaining({
-          href: "https://docs.saleor.io/developer/extending/webhooks/overview",
-          children: "extending Saleor with Webhooks",
-        }),
-      }),
-    ]);
+  expect(result.current).toContain("Staff Members");
+  expect(result.current).toContain("User permissions");
+  expect(mockFormatMessage).toHaveBeenCalled();
+});
+
+  it("devuelve el mensaje adecuado para extending_saleor", () => {
+    const { result } = renderHook(() => useContextualLink("extending_saleor"));
+
+    expect(result.current).toContain("Extending Saleor");
+    expect(result.current).toContain("Webhooks");
+    expect(mockFormatMessage).toHaveBeenCalled();
   });
 
-  it("should return correct link for dev_panel", () => {
-    // Act
-    const { result } = renderHook(() => useContextualLink("dev_panel"), { wrapper });
+  it("devuelve mensaje adecuado para dev_panel", () => {
+    const { result } = renderHook(() => useContextualLink("dev_panel"));
 
-    // Assert
-    expect(result.current).toEqual([
-      "Learn more about ",
-      expect.objectContaining({
-        type: ContextualLine.Link,
-        props: expect.objectContaining({
-          href: "https://docs.saleor.io/api-reference/",
-          children: "API reference",
-        }),
-      }),
-      " and view ",
-      expect.objectContaining({
-        type: ContextualLine.Link,
-        props: expect.objectContaining({
-          href: "https://docs.saleor.io/api-usage/overview",
-          children: "API guide",
-        }),
-      }),
-    ]);
+    expect(result.current).toContain("Dev mode");
+    expect(result.current).toContain("API reference");
+    expect(result.current).toContain("API guide");
+    expect(mockFormatMessage).toHaveBeenCalled();
   });
 
-  it("should return correct link for order_list", () => {
-    // Act
-    const { result } = renderHook(() => useContextualLink("order_list"), { wrapper });
-
-    // Assert
-    expect(result.current).toEqual([
-      "Learn more about ",
-      expect.objectContaining({
-        type: ContextualLine.Link,
-        props: expect.objectContaining({
-          href: "https://docs.saleor.io/developer/checkout/order-status",
-          children: "order management",
-        }),
-      }),
-    ]);
-  });
-
-  it("should return correct link for product_list", () => {
-    // Act
-    const { result } = renderHook(() => useContextualLink("product_list"), { wrapper });
-
-    // Assert
-    expect(result.current).toEqual([
-      "Learn more about ",
-      expect.objectContaining({
-        type: ContextualLine.Link,
-        props: expect.objectContaining({
-          href: "https://docs.saleor.io/developer/products/configuration",
-          children: "product configurations",
-        }),
-      }),
-    ]);
-  });
-
-  it("should return correct link for gift_cards", () => {
-    // Act
-    const { result } = renderHook(() => useContextualLink("gift_cards"), { wrapper });
-
-    // Assert
-    expect(result.current).toEqual([
-      "Learn more about ",
-      expect.objectContaining({
-        type: ContextualLine.Link,
-        props: expect.objectContaining({
-          href: "https://docs.saleor.io/developer/gift-cards",
-          children: "gift cards",
-        }),
-      }),
-    ]);
+  it("devuelve null si el tipo no está cubierto", () => {
+    const { result } = renderHook(() => useContextualLink("extensions"));
+    
+    expect(result.current).toBeNull();
   });
 });

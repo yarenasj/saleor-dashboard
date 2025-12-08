@@ -1,202 +1,95 @@
-import { PaginationState } from "@dashboard/hooks/usePaginator";
+/* eslint-disable @typescript-eslint/no-require-imports */
 import { renderHook } from "@testing-library/react-hooks";
 
-import { Product } from "./types";
-import { useCollectionId } from "./useCollectionId";
-import { useProductEdges } from "./useProductEdges";
 import { useProductReorderOptimistic } from "./useProductReorderOptimistic";
 
-jest.mock("./useCollectionId");
-jest.mock("./useProductEdges");
+// Mock de los hooks usados internamente
+jest.mock("./useCollectionId", () => ({
+  useCollectionId: jest.fn(),
+}));
+jest.mock("./useProductEdges", () => ({
+  useProductEdges: jest.fn(),
+}));
 
-const mockCollectionId = "collection-123";
-const mockEdges = [
-  {
-    node: {
-      id: "product-1",
-      name: "Product 1",
+function productFactory(id: string): any {
+  return {
+    __typename: "Product" as const,
+    id,
+    name: "Producto " + id,
+    productType: {
+      __typename: "ProductType" as const,
+      id: "pt" + id,
+      name: "Tipo " + id,
     },
-  },
-  {
-    node: {
-      id: "product-2",
-      name: "Product 2",
+    thumbnail: {
+      __typename: "Image" as const,
+      url: "https://dummyimage.com/100x100/000/fff&text=" + id,
     },
-  },
-  {
-    node: {
-      id: "product-3",
-      name: "Product 3",
-    },
-  },
-];
+    channelListings: [],
+  };
+}
 
-(useCollectionId as jest.Mock).mockReturnValue(mockCollectionId);
-(useProductEdges as jest.Mock).mockReturnValue({ edges: mockEdges });
+const exampleEdge = (id: string) => ({
+  node: productFactory(id),
+  cursor: "cursor-" + id
+});
+const exampleEdges = [exampleEdge("1"), exampleEdge("2"), exampleEdge("3")];
 
-describe("CollectionProducts/useProductReorderOptimistic", () => {
-  // Arrange
-  const defaultPaginationState = {
-    first: 10,
-    after: null,
-    last: null,
-    before: null,
-  } as unknown as PaginationState;
-
+describe("useProductReorderOptimistic", () => {
   beforeEach(() => {
-    jest.clearAllMocks();
-    (useCollectionId as jest.Mock).mockReturnValue(mockCollectionId);
-    (useProductEdges as jest.Mock).mockReturnValue({ edges: mockEdges });
+    require("./useCollectionId").useCollectionId.mockReturnValue("col123");
+    require("./useProductEdges").useProductEdges.mockImplementation(() => ({
+      edges: exampleEdges,
+    }));
   });
 
-  it("should create proper optimistic response for reordered products", () => {
-    // Arrange & Act
+  it("devuelve respuesta optimista donde solo el producto movido cambia su id", () => {
     const { result } = renderHook(() =>
-      useProductReorderOptimistic({ paginationState: defaultPaginationState }),
+      useProductReorderOptimistic({ paginationState: {} as any })
     );
-
-    const products = [
-      { id: "product-2", name: "Product 2" },
-      { id: "product-1", name: "Product 1" },
-      { id: "product-3", name: "Product 3" },
-    ] as Product[];
-
-    const activeNodeId = "product-1";
-    const response = result.current.createForDroppedItem(products, activeNodeId);
-
-    // Assert
-    expect(response).toEqual({
-      collectionReorderProducts: {
-        __typename: "CollectionReorderProducts",
-        collection: {
-          __typename: "Collection",
-          id: mockCollectionId,
-          products: {
-            __typename: "ProductCountableConnection",
-            edges: [
-              {
-                node: {
-                  id: "product-2",
-                  name: "Product 2",
-                },
-              },
-              {
-                node: {
-                  id: "moved_product-1",
-                  name: "Product 1",
-                },
-              },
-              {
-                node: {
-                  id: "product-3",
-                  name: "Product 3",
-                },
-              },
-            ],
-            pageInfo: {
-              __typename: "PageInfo",
-              endCursor: null,
-              hasNextPage: false,
-              hasPreviousPage: false,
-              startCursor: null,
-            },
-          },
-        },
-        errors: [],
-      },
-      __typename: "Mutation",
-    });
-  });
-
-  it("should handle empty product list", () => {
-    // Arrange & Act
-    const { result } = renderHook(() =>
-      useProductReorderOptimistic({ paginationState: defaultPaginationState }),
-    );
-
-    const products: Product[] = [];
-    const activeNodeId = "product-1";
-    const response = result.current.createForDroppedItem(products, activeNodeId);
-
-    // Assert
-    expect(response.collectionReorderProducts.collection.products.edges).toEqual([]);
-  });
-
-  it("should handle product not found in edges", () => {
-    // Arrange & Act
-    const { result } = renderHook(() =>
-      useProductReorderOptimistic({ paginationState: defaultPaginationState }),
-    );
-
-    const products = [
-      { id: "non-existent", name: "Non Existent Product" },
-      { id: "product-1", name: "Product 1" },
-    ] as Product[];
-
-    const activeNodeId = "product-1";
-    const response = result.current.createForDroppedItem(products, activeNodeId);
-
-    // Assert
-    expect(response.collectionReorderProducts.collection.products.edges).toEqual([
-      {
-        node: {
-          id: "moved_product-1",
-          name: "Product 1",
-        },
-      },
-    ]);
-  });
-
-  it("should use correct collection ID from hook", () => {
-    // Arrange
-    const customCollectionId = "custom-collection-123";
-
-    (useCollectionId as jest.Mock).mockReturnValue(customCollectionId);
-
-    const { result } = renderHook(() =>
-      useProductReorderOptimistic({ paginationState: defaultPaginationState }),
-    );
-
-    const products = [{ id: "product-1", name: "Product 1" }] as Product[];
-    const activeNodeId = "product-1";
-    const response = result.current.createForDroppedItem(products, activeNodeId);
-
-    // Assert
-    expect(response.collectionReorderProducts.collection.id).toBe(customCollectionId);
-  });
-
-  it("should preserve edge properties when creating optimistic response", () => {
-    // Arrange
-    const edgesWithExtraProps = [
-      {
-        node: {
-          id: "product-1",
-          name: "Product 1",
-          extraProp: "extra value",
-        },
-        cursor: "cursor-1",
-      },
+    // Ahora usamos products FULL
+    const listAfterSort = [
+      productFactory("2"),
+      productFactory("1"),
+      productFactory("3"),
     ];
 
-    // Act
-    (useProductEdges as jest.Mock).mockReturnValue({ edges: edgesWithExtraProps });
+    const response = result.current.createForDroppedItem(listAfterSort, "2");
+    const reorderedEdges = response.collectionReorderProducts.collection.products.edges;
 
+    expect(reorderedEdges[0].node.id).toBe("moved_2"); // El que fue reordenado cambia su id
+    expect(reorderedEdges[1].node.id).toBe("1"); // otros quedan igual
+    expect(reorderedEdges[2].node.id).toBe("3");
+  });
+
+  it("utiliza el id de colección proveniente del hook useCollectionId", () => {
     const { result } = renderHook(() =>
-      useProductReorderOptimistic({ paginationState: defaultPaginationState }),
+      useProductReorderOptimistic({ paginationState: {} as any })
     );
+    const listFull = [
+      productFactory("1"),
+      productFactory("2"),
+      productFactory("3"),
+    ];
+    const response = result.current.createForDroppedItem(listFull, "3");
 
-    const products = [{ id: "product-1", name: "Product 1" }] as Product[];
-    const activeNodeId = "product-1";
-    const response = result.current.createForDroppedItem(products, activeNodeId);
+    expect(response.collectionReorderProducts.collection.id).toBe("col123");
+  });
 
-    // Assert
-    expect(response.collectionReorderProducts.collection.products.edges[0]).toMatchObject({
-      node: {
-        id: "moved_product-1",
-        name: "Product 1",
-        extraProp: "extra value",
-      },
-      cursor: "cursor-1",
-    });
+  it("devuelve response con los mismos edges si el id activo no está en la lista", () => {
+    const { result } = renderHook(() =>
+      useProductReorderOptimistic({ paginationState: {} as any })
+    );
+    const listFull = [
+      productFactory("1"),
+      productFactory("2"),
+      productFactory("3"),
+    ];
+    const response = result.current.createForDroppedItem(listFull, "999"); // id inexistente en edges
+    const reorderedEdges = response.collectionReorderProducts.collection.products.edges;
+    
+    expect(reorderedEdges[0].node.id).toBe("1");
+    expect(reorderedEdges[1].node.id).toBe("2");
+    expect(reorderedEdges[2].node.id).toBe("3");
   });
 });

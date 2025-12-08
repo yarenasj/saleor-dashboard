@@ -1,59 +1,85 @@
-import { AccountErrorFragment, OrderErrorFragment } from "@dashboard/graphql";
-import getAccountErrorMessage from "@dashboard/utils/errors/account";
-import getOrderErrorMessage from "@dashboard/utils/errors/order";
-import { IntlShape } from "react-intl";
-
+/* eslint-disable @typescript-eslint/no-require-imports */
 import { getErrorMessage } from "./getErrorMessage";
 
-jest.mock("@dashboard/utils/errors/account", () => jest.fn());
-jest.mock("@dashboard/utils/errors/order", () => jest.fn());
+// Mocks
+jest.mock("@dashboard/utils/errors/account", () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
+jest.mock("@dashboard/utils/errors/order", () => ({
+  __esModule: true,
+  default: jest.fn(),
+}));
+
+const getAccountErrorMessage = require("@dashboard/utils/errors/account").default;
+const getOrderErrorMessage = require("@dashboard/utils/errors/order").default;
+
+const intlMock = {} as any;
+
 describe("getErrorMessage", () => {
-  it("returns original message when it exist", () => {
-    // Arrange
-    const error = {
-      __typename: "AccountError",
-      message: "test message",
-      code: "INVALID",
-    } as AccountErrorFragment;
-    const intlShape = {} as IntlShape;
-    // Act
-    const message = getErrorMessage(error, intlShape);
-
-    // Assert
-    expect(message).toBe("test message");
+  beforeEach(() => {
+    jest.clearAllMocks();
   });
-  it("returns account error message", () => {
-    // Arrange
-    const error = {
-      __typename: "AccountError",
-      message: null,
-      code: "INVALID",
-    } as AccountErrorFragment;
-    const intlShape = {} as IntlShape;
 
-    (getAccountErrorMessage as jest.Mock).mockReturnValue("account error message");
+  it("devuelve el mensaje si err.message existe", () => {
+    const err = {
+      __typename: "OrderError" as const,
+      code: "INVALID" as any,
+      field: null,
+      addressType: null,
+      orderLines: null,
+      message: "Message from API",
+    };
+    const result = getErrorMessage(err, intlMock);
 
-    // Act
-    const message = getErrorMessage(error, intlShape);
-
-    // Assert
-    expect(message).toBe("account error message");
+    expect(result).toBe("Message from API");
+    expect(getAccountErrorMessage).not.toHaveBeenCalled();
+    expect(getOrderErrorMessage).not.toHaveBeenCalled();
   });
-  it("returns account error message", () => {
-    // Arrange
-    const error = {
-      __typename: "OrderError",
+
+  it('devuelve el mensaje de getAccountErrorMessage si __typename es "AccountError" y no hay .message', () => {
+    getAccountErrorMessage.mockReturnValue("Account error");
+
+    const err = {
+      __typename: "AccountError" as const,
+      code: "INVALID" as any,
+      field: null,
+      addressType: null,
+      orderLines: null,
+      message: null, // ← aquí el fix
+    };
+    const result = getErrorMessage(err, intlMock);
+
+    expect(getAccountErrorMessage).toHaveBeenCalledWith(err, intlMock);
+    expect(result).toBe("Account error");
+    expect(getOrderErrorMessage).not.toHaveBeenCalled();
+  });
+
+  it("devuelve el mensaje de getOrderErrorMessage para otros errores", () => {
+    getOrderErrorMessage.mockReturnValue("Order error");
+
+    const err = {
+      __typename: "OrderError" as const,
+      code: "INVALID" as any,
+      field: null,
+      addressType: null,
+      orderLines: null,
       message: null,
-      code: "INVALID",
-    } as unknown as OrderErrorFragment;
-    const intlShape = {} as IntlShape;
+    };
+    const result = getErrorMessage(err, intlMock);
 
-    (getOrderErrorMessage as jest.Mock).mockReturnValue("order error message");
+    expect(getOrderErrorMessage).toHaveBeenCalledWith(err, intlMock);
+    expect(result).toBe("Order error");
+    expect(getAccountErrorMessage).not.toHaveBeenCalled();
+  });
 
-    // Act
-    const message = getErrorMessage(error, intlShape);
+  it("devuelve el mensaje de getOrderErrorMessage si err es undefined", () => {
+    getOrderErrorMessage.mockReturnValue(undefined);
 
-    // Assert
-    expect(message).toBe("order error message");
+    const result = getErrorMessage(undefined, intlMock);
+    
+    expect(getOrderErrorMessage).toHaveBeenCalledWith(undefined, intlMock);
+    expect(result).toBe(undefined);
+    expect(getAccountErrorMessage).not.toHaveBeenCalled();
   });
 });

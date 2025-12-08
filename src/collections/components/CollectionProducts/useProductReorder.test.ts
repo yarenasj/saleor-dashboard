@@ -1,97 +1,86 @@
-import { useReorderProductsInCollectionMutation } from "@dashboard/graphql";
-import { useLocalPaginationState } from "@dashboard/hooks/useLocalPaginator";
-import useNotifier from "@dashboard/hooks/useNotifier";
-import { act, renderHook } from "@testing-library/react-hooks";
+/* eslint-disable @typescript-eslint/no-require-imports */
+import { act,renderHook } from "@testing-library/react-hooks";
 
-import { Product } from "./types";
 import { useProductReorder } from "./useProductReorder";
-import { useProductReorderOptimistic } from "./useProductReorderOptimistic";
 
-jest.mock("react-intl", () => ({
-  useIntl: jest.fn(() => ({
-    formatMessage: jest.fn(x => x.defaultMessage),
-  })),
-  defineMessages: (x: unknown) => x,
-}));
-
+// Mocks
 jest.mock("@dashboard/graphql", () => ({
   useReorderProductsInCollectionMutation: jest.fn(),
 }));
-
-jest.mock("@dashboard/hooks/useLocalPaginator", () => ({
-  useLocalPaginationState: jest.fn(),
+jest.mock("@dashboard/hooks/useNotifier", () => jest.fn());
+jest.mock("react-intl", () => ({
+  useIntl: jest.fn(() => ({
+    formatMessage: jest.fn(msg => msg.defaultMessage || msg.id),
+  })),
 }));
-
+jest.mock("./useCollectionId", () => ({
+  useCollectionId: jest.fn(),
+}));
 jest.mock("./useProductReorderOptimistic", () => ({
   useProductReorderOptimistic: jest.fn(),
 }));
 
-jest.mock("./useCollectionId", () => ({
-  useCollectionId: jest.fn(() => "collection-id-1"),
-}));
+const mockUseReorderMutation = require("@dashboard/graphql").useReorderProductsInCollectionMutation;
+const mockUseNotifier = require("@dashboard/hooks/useNotifier");
+const mockUseIntl = require("react-intl").useIntl;
+const mockUseCollectionId = require("./useCollectionId").useCollectionId;
+const mockUseProductReorderOptimistic = require("./useProductReorderOptimistic").useProductReorderOptimistic;
 
-jest.mock("@dashboard/hooks/useNotifier", () => jest.fn());
+const mockReorder = jest.fn();
+const mockData = { loading: false };
+const mockNotify = jest.fn();
+const mockIntl = { formatMessage: jest.fn(msg => msg.defaultMessage || msg.id) };
 
-describe("CollectionProducts/useProductReorder", () => {
-  const mockReorder = jest.fn();
-  const mockNotifier = jest.fn();
-  const createForDroppedItem = jest.fn(() => "optimistic-response");
-  const mockPaginationState = { page: 1, pageSize: 10 };
+const fakePagination = { first: 10, after: null };
+const fakeProducts = [
+  { id: "prod1", name: "A" },
+  { id: "prod2", name: "B" },
+];
 
-  beforeEach(() => {
-    (useReorderProductsInCollectionMutation as jest.Mock).mockReturnValue([mockReorder, {}]);
-    (useLocalPaginationState as jest.Mock).mockReturnValue([mockPaginationState]);
-    (useProductReorderOptimistic as jest.Mock).mockReturnValue({
-      createForDroppedItem: createForDroppedItem,
-    });
-    (useNotifier as jest.Mock).mockReturnValue(mockNotifier);
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockUseReorderMutation.mockReturnValue([mockReorder, mockData]);
+  mockUseNotifier.mockReturnValue(mockNotify);
+  mockUseIntl.mockReturnValue(mockIntl);
+  mockUseCollectionId.mockReturnValue("COLL444");
+  mockUseProductReorderOptimistic.mockReturnValue({
+    createForDroppedItem: jest.fn(() => ({ optimistic: true })),
   });
+});
 
-  afterEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it("should call reorder with correct variables when move is called", () => {
-    // Arrange
+describe("useProductReorder", () => {
+  it("devuelve move y data", () => {
     const { result } = renderHook(() =>
-      useProductReorder({ paginationState: { first: 10, after: "1" } }),
+      useProductReorder({ paginationState: fakePagination }),
     );
-    const productIds = [
-      { id: "1", name: "Product 1" },
-      { id: "2", name: "Product 2" },
-      { id: "3", name: "Product 3" },
-    ] as Product[];
-    const shift = 1;
 
-    // Act
-    act(() => {
-      result.current.move(productIds, "2", shift);
+    expect(typeof result.current.move).toBe("function");
+    expect(result.current.data).toBe(mockData);
+  });
+
+  it("llama reorder con variables y optimisticResponse, notifica después", async () => {
+    mockReorder.mockResolvedValue({ data: {} });
+
+    const { result } = renderHook(() =>
+      useProductReorder({ paginationState: fakePagination }),
+    );
+    
+    await act(async () => {
+      await result.current.move(fakeProducts as any, "prod2", 2);
     });
 
-    // Assert
     expect(mockReorder).toHaveBeenCalledWith({
       variables: {
-        after: "1",
-        collectionId: "collection-id-1",
-        first: 10,
-        moves: [
-          {
-            productId: "2",
-            sortOrder: -1,
-          },
-        ],
+        collectionId: "COLL444",
+        moves: [{ productId: "prod2", sortOrder: -2 }],
+        ...fakePagination,
       },
-      optimisticResponse: "optimistic-response",
+      optimisticResponse: { optimistic: true },
     });
-  });
 
-  it("should return data from the mutation", () => {
-    // Arrange & Act
-    const { result } = renderHook(() =>
-      useProductReorder({ paginationState: { first: 10, after: "1" } }),
-    );
-
-    // Assert
-    expect(result.current.data).toEqual({});
+    expect(mockNotify).toHaveBeenCalledWith({
+      text: "Product reordered",
+      status: "success",
+    });
   });
 });

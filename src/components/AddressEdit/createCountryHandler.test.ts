@@ -3,17 +3,32 @@ import { ChangeEvent } from "react";
 import { createCountryHandler } from "./createCountryHandler";
 
 describe("createCountryHandler", () => {
-  it("calls original country handler and restets the country area field", () => {
-    // Arrange
-    const originalCountryHandler = jest.fn();
-    const setFn = jest.fn();
-    const exampleEvent = { target: "some event" } as ChangeEvent<any>;
-    const newHandler = createCountryHandler(originalCountryHandler, setFn);
+  it("llama a currentHandler y luego set con countryArea en blanco", () => {
+    const currentHandler = jest.fn();
+    const set = jest.fn();
+   const event = {
+      target: { value: "AR" },
+      currentTarget: { value: "AR" },
+      nativeEvent: {},
+      bubbles: false,
+      cancelable: false,
+      defaultPrevented: false,
+      eventPhase: 0,
+      isTrusted: true,
+      preventDefault: jest.fn(),
+      isDefaultPrevented: jest.fn(),
+      stopPropagation: jest.fn(),
+      isPropagationStopped: jest.fn(),
+      persist: jest.fn(),
+      timeStamp: Date.now(),
+      type: "change"
+    } as unknown as ChangeEvent<HTMLInputElement>;
 
-    // Act
-    newHandler(exampleEvent);
-    // Assert
-    expect(originalCountryHandler).toBeCalledWith(exampleEvent);
-    expect(setFn).toBeCalledWith({ countryArea: "" });
+    const handler = createCountryHandler(currentHandler, set);
+
+    handler(event);
+
+    expect(currentHandler).toHaveBeenCalledWith(event);
+    expect(set).toHaveBeenCalledWith({ countryArea: "" });
   });
 });

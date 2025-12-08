@@ -1,33 +1,47 @@
-import { FilterElement, IFilter } from "@dashboard/components/Filter";
-
 import { getSelectedFilterAmount } from "./utils";
 
+const menuMock = [
+  { name: "name", label: "Name", active: false, multiple: false },
+  { name: "status", label: "Status", active: false, multiple: false },
+  { name: "city", label: "City", active: false, multiple: false }
+];
+
 describe("getSelectedFilterAmount", () => {
-  it("should return 0 when no selected filters", () => {
-    // Arrange
-    const menu = [{ name: "test1" }, { name: "test2" }] as IFilter<string>;
+  it("retorna 0 si ningún filtro está activo", () => {
     const data = [
-      { name: "test1", active: false },
-      { name: "test2", active: false },
-    ] as Array<FilterElement<string>>;
-    // Act
-    const result = getSelectedFilterAmount(menu, data);
+      { name: "name", label: "Name", active: false, multiple: false },
+      { name: "status", label: "Status", active: false, multiple: false },
+      { name: "city", label: "City", active: false, multiple: false },
+    ];
 
-    // Assert
-    expect(result).toBe(0);
+    expect(getSelectedFilterAmount(menuMock, data)).toBe(0);
   });
-  it("should return amount of selected filters", () => {
-    // Arrange
-    const menu = [{ name: "test1" }, { name: "test2" }, { name: "test3" }] as IFilter<string>;
-    const data = [
-      { name: "test1", active: true },
-      { name: "test2", active: false },
-      { name: "test3", active: true },
-    ] as Array<FilterElement<string>>;
-    // Act
-    const result = getSelectedFilterAmount(menu, data);
 
-    // Assert
-    expect(result).toBe(2);
+  it("retorna la cantidad de filtros activos", () => {
+    const data = [
+      { name: "name", label: "Name", active: true, multiple: false },
+      { name: "status", label: "Status", active: false, multiple: false },
+      { name: "city", label: "City", active: true, multiple: false },
+    ];
+    
+    expect(getSelectedFilterAmount(menuMock, data)).toBe(2);
+  });
+
+  it("ignora filtros del menú que no están en el data", () => {
+    const data = [
+      { name: "name", label: "Name", active: true, multiple: false }
+    ];
+    
+    expect(getSelectedFilterAmount(menuMock, data)).toBe(1);
+  });
+
+  it("retorna 0 si no hay filtros en el menú", () => {
+    const data = [
+      { name: "name", label: "Name", active: true, multiple: false },
+      { name: "status", label: "Status", active: true, multiple: false },
+      { name: "city", label: "City", active: true, multiple: false },
+    ];
+    
+    expect(getSelectedFilterAmount([], data)).toBe(0);
   });
 });

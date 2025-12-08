@@ -1,98 +1,76 @@
-import { ProductChannels, SelectedChannel } from "./types";
 import { isProductAvailableInVoucherChannels } from "./utils";
 
+const fullChannel = (id: string) => ({
+  __typename: "Channel" as const,
+  id,
+  name: `Channel ${id}`,
+  currencyCode: "USD",
+});
+
+const productChannelListing = (id: string) => ({
+  __typename: "ProductChannelListing" as const,
+  id: `prod-channel-${id}`,
+  isPublished: true,
+  publishedAt: "2024-01-01T00:00:00Z",
+  isAvailableForPurchase: true,
+  availableForPurchaseAt: "2024-01-02T00:00:00Z",
+  visibleInListings: true,
+  channel: fullChannel(id),
+});
+
 describe("isProductAvailableInVoucherChannels", () => {
-  it("should return true when product has at least one channel common with voucher", () => {
-    // Arrange
-    const mockProductChannels = [
-      { channel: { id: "1" } },
-      { channel: { id: "2" } },
-    ] as ProductChannels;
-    const mockVariantChannels = [{ id: "1" }, { id: "33" }] as SelectedChannel[];
-
-    // Act
-    const result = isProductAvailableInVoucherChannels(mockProductChannels, mockVariantChannels);
-
-    // Assert
-    expect(result).toBe(true);
+  it("retorna true si no hay selectedChannels", () => {
+    expect(
+      isProductAvailableInVoucherChannels(
+        [productChannelListing("1")], undefined)
+    ).toBe(true);
+    expect(isProductAvailableInVoucherChannels(undefined, undefined)).toBe(true);
   });
 
-  it("should return false when product has not common channels with voucher", () => {
-    // Arrange
-    const mockProductChannels = [
-      { channel: { id: "1" } },
-      { channel: { id: "2" } },
-    ] as ProductChannels;
-    const mockVariantChannels = [{ id: "12" }, { id: "33" }] as SelectedChannel[];
-
-    // Act
-    const result = isProductAvailableInVoucherChannels(mockProductChannels, mockVariantChannels);
-
-    // Assert
-    expect(result).toBe(false);
+  it("retorna false si hay selectedChannels pero no productChannels", () => {
+    expect(
+      isProductAvailableInVoucherChannels(
+        undefined, [fullChannel("1")]
+      )
+    ).toBe(false);
   });
 
-  it("should return false when empty product channels", () => {
-    // Arrange
-    const mockProductChannels = [] as ProductChannels;
+  it("retorna true si hay IDs en común", () => {
+    const productChannels = [
+      productChannelListing("1"),
+      productChannelListing("2"),
+    ];
+    const selectedChannels = [
+      fullChannel("2"),
+      fullChannel("3"),
+    ];
 
-    const mockVariantChannels = [{ id: "12" }, { id: "33" }] as SelectedChannel[];
-
-    // Act
-    const result = isProductAvailableInVoucherChannels(mockProductChannels, mockVariantChannels);
-
-    // Assert
-    expect(result).toBe(false);
+    expect(isProductAvailableInVoucherChannels(productChannels, selectedChannels)).toBe(true);
   });
 
-  it("should return false when empty voucher channels", () => {
-    // Arrange
-    const mockProductChannels = [
-      { channel: { id: "1" } },
-      { channel: { id: "2" } },
-    ] as ProductChannels;
-    const mockVariantChannels = [] as SelectedChannel[];
-
-    // Act
-    const result = isProductAvailableInVoucherChannels(mockProductChannels, mockVariantChannels);
-
-    // Assert
-    expect(result).toBe(false);
+  it("retorna false si no hay IDs en común", () => {
+    const productChannels = [
+      productChannelListing("1"),
+      productChannelListing("2"),
+    ];
+    const selectedChannels = [
+      fullChannel("3"),
+      fullChannel("4"),
+    ];
+    
+    expect(isProductAvailableInVoucherChannels(productChannels, selectedChannels)).toBe(false);
   });
 
-  it("should return false when empty voucher and product channels", () => {
-    // Arrange
-    const mockProductChannels = [] as ProductChannels;
-    const mockVariantChannels = [] as SelectedChannel[];
-
-    // Act
-    const result = isProductAvailableInVoucherChannels(mockProductChannels, mockVariantChannels);
-
-    // Assert
-    expect(result).toBe(false);
+  it("retorna false si ambos arrays están vacíos", () => {
+    expect(isProductAvailableInVoucherChannels([], [])).toBe(false);
   });
 
-  it("should return true when no voucher channels", () => {
-    // Arrange
-    const mockProductChannels = [] as ProductChannels;
-    const mockVariantChannels = undefined;
-
-    // Act
-    const result = isProductAvailableInVoucherChannels(mockProductChannels, mockVariantChannels);
-
-    // Assert
-    expect(result).toBe(true);
-  });
-
-  it("should return false when no products channels", () => {
-    // Arrange
-    const mockProductChannels = undefined;
-    const mockVariantChannels = [] as SelectedChannel[];
-
-    // Act
-    const result = isProductAvailableInVoucherChannels(mockProductChannels, mockVariantChannels);
-
-    // Assert
-    expect(result).toBe(false);
+  it("retorna true si hay al menos un canal en común (caso mínimo)", () => {
+    expect(
+      isProductAvailableInVoucherChannels(
+        [productChannelListing("a")],
+        [fullChannel("a")]
+      )
+    ).toBe(true);
   });
 });

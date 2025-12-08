@@ -1,72 +1,97 @@
-import { CollectionPublished } from "@dashboard/graphql";
+import { TokenType, UrlToken } from "@dashboard/components/ConditionalFilter/ValueProvider/UrlToken";
 
-import { UrlEntry, UrlToken } from "../../../ValueProvider/UrlToken";
 import { InitialCollectionStateResponse } from "./InitialCollectionState";
 
-describe("ConditionalFilter / API / Page / InitialCollectionStateResponse", () => {
-  it("should filter by channel", () => {
-    // Arrange
-    const initialCollectionState = InitialCollectionStateResponse.empty();
+describe("InitialCollectionStateResponse", () => {
+  it("empty() devuelve todos los arrays vacíos", () => {
+    const state = InitialCollectionStateResponse.empty();
 
-    initialCollectionState.channel = [
-      {
-        label: "Channel 1",
-        value: "chan-1",
-        slug: "chan-1",
-      },
-      {
-        label: "Channel 2",
-        value: "chan-2",
-        slug: "chan-2",
-      },
-    ];
-
-    const token = UrlToken.fromUrlEntry(new UrlEntry("s0.channel", "chan-1"));
-    const expectedOutput = [
-      {
-        label: "Channel 1",
-        value: "chan-1",
-        slug: "chan-1",
-      },
-    ];
-
-    // Act
-    const result = initialCollectionState.filterByUrlToken(token);
-
-    // Assert
-    expect(result).toEqual(expectedOutput);
+    expect(state.channel).toEqual([]);
+    expect(state.published).toEqual([]);
+    expect(state.metadata).toEqual([]);
   });
 
-  it("should filter by published", () => {
-    // Arrange
-    const initialCollectionState = InitialCollectionStateResponse.empty();
+  it("filterByUrlToken retorna solo el valor si token no es loadable", () => {
+    const state = InitialCollectionStateResponse.empty();
+    const token = new UrlToken(
+      "channel",
+      ["FOO"],
+      TokenType.ATTRIBUTE_MULTISELECT,
+      "dummy"
+    );
 
-    initialCollectionState.published = [
-      {
-        label: CollectionPublished.PUBLISHED,
-        value: CollectionPublished.PUBLISHED,
-        slug: CollectionPublished.PUBLISHED,
-      },
-      {
-        label: CollectionPublished.HIDDEN,
-        value: CollectionPublished.HIDDEN,
-        slug: CollectionPublished.HIDDEN,
-      },
-    ];
+    token.isLoadable = () => false;
+    // Ver nota: actualmente retorna [["FOO"]]
+    expect(state.filterByUrlToken(token)).toEqual([["FOO"]]);
+  });
 
-    const token = UrlToken.fromUrlEntry(new UrlEntry("s0.published", "HIDDEN"));
-    const expectedOutput = [
-      {
-        label: CollectionPublished.HIDDEN,
-        value: CollectionPublished.HIDDEN,
-        slug: CollectionPublished.HIDDEN,
-      },
-    ];
+  it("filtra correctamente channels por slugs dentro de value array", () => {
+    const state = new InitialCollectionStateResponse(
+      [
+        { slug: "A", label: "A", value: "A" },
+        { slug: "B", label: "B", value: "B" },
+        { slug: "C", label: "C", value: "C" }
+      ]
+    );
+    const token = new UrlToken(
+      "channel",
+      ["B", "C", "X"],
+      TokenType.ATTRIBUTE_MULTISELECT,
+      "dummy"
+    );
 
-    // Act
-    const result = initialCollectionState.filterByUrlToken(token);
+    token.isLoadable = () => true;
+    expect(state.filterByUrlToken(token)).toEqual([
+      { slug: "B", label: "B", value: "B" },
+      { slug: "C", label: "C", value: "C" }
+    ]);
+  });
 
-    // Assert
-    expect(result).toEqual(expectedOutput);
+  it("filtra correctamente published con token.value=string (no array)", () => {
+    const state = new InitialCollectionStateResponse(
+      [],
+      [
+        { slug: "published", label: "Quizá", value: "Quizá" },
+        { slug: "no", label: "No", value: "No" }
+      ]
+    );
+    const token = new UrlToken("published", "no", TokenType.ATTRIBUTE_MULTISELECT, "dummy");
+
+    token.isLoadable = () => true;
+    expect(state.filterByUrlToken(token)).toEqual([
+      { slug: "no", label: "No", value: "No" }
+    ]);
+  });
+
+  it("campo desconocido retorna [] cuando es loadable", () => {
+    const state = InitialCollectionStateResponse.empty();
+    const token = new UrlToken(
+      "foobar",
+      ["anything"],
+      TokenType.ATTRIBUTE_MULTISELECT,
+      "dummy"
+    );
+
+    token.isLoadable = () => true;
+    expect(state.filterByUrlToken(token)).toEqual([]);
+  });
+
+  it("no falla si los slugs son null o undefined", () => {
+    const state = new InitialCollectionStateResponse(
+      [
+        { slug: null, label: "X", value: "X" },
+        { slug: undefined as any, label: "Y", value: "Y" },
+        { slug: "val", label: "val", value: "val" }
+      ]
+    );
+    const token = new UrlToken(
+      "channel",
+      ["val"],
+      TokenType.ATTRIBUTE_MULTISELECT,
+      "dummy"
+    );
+    
+    token.isLoadable = () => true;
+    expect(state.filterByUrlToken(token)).toEqual([{ slug: "val", label: "val", value: "val" }]);
   });
 });

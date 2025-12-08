@@ -1,37 +1,74 @@
-import { UrlEntry, UrlToken } from "../../../ValueProvider/UrlToken";
+import { TokenType,UrlToken } from "@dashboard/components/ConditionalFilter/ValueProvider/UrlToken";
+
 import { InitialStaffMembersStateResponse } from "./InitialStaffMembersState";
 
-describe("ConditionalFilter / API / Page / InitialStaffMembersState", () => {
-  it("should filter by status", () => {
-    // Arrange
-    const initialStaffMembersState = InitialStaffMembersStateResponse.empty();
+describe("InitialStaffMembersStateResponse", () => {
+  it("empty() retorna staffMemberStatus vacío", () => {
+    const state = InitialStaffMembersStateResponse.empty();
 
-    initialStaffMembersState.staffMemberStatus = [
-      {
-        label: "Active",
-        value: "active",
-        slug: "active",
-      },
-      {
-        label: "Inactive",
-        value: "deactivated",
-        slug: "deactivated",
-      },
-    ];
+    expect(state.staffMemberStatus).toEqual([]);
+  });
 
-    const token = UrlToken.fromUrlEntry(new UrlEntry("s0.staffMemberStatus", "active"));
-    const expectedOutput = [
-      {
-        label: "Active",
-        value: "active",
-        slug: "active",
-      },
-    ];
+  it("filterByUrlToken retorna array/array si !token.isLoadable()", () => {
+    const state = InitialStaffMembersStateResponse.empty();
+    const token = new UrlToken(
+      "staffMemberStatus",
+      ["ACTIVE"],
+      TokenType.ATTRIBUTE_MULTISELECT,
+      "dummy"
+    );
 
-    // Act
-    const result = initialStaffMembersState.filterByUrlToken(token);
+    token.isLoadable = () => false;
+    expect(state.filterByUrlToken(token)).toEqual([["ACTIVE"]]);
+  });
 
-    // Assert
-    expect(result).toEqual(expectedOutput);
+  it("filterByUrlToken filtra staffMemberStatus por slug", () => {
+    const state = new InitialStaffMembersStateResponse([
+      { slug: "ACTIVE", label: "Activo", value: "ACTIVE" },
+      { slug: "INACTIVE", label: "Inactivo", value: "INACTIVE" }
+    ]);
+    const token = new UrlToken(
+      "staffMemberStatus",
+      ["ACTIVE"],
+      TokenType.ATTRIBUTE_MULTISELECT,
+      "dummy"
+    );
+
+    token.isLoadable = () => true;
+    expect(state.filterByUrlToken(token)).toEqual([
+      { slug: "ACTIVE", label: "Activo", value: "ACTIVE" }
+    ]);
+  });
+
+  it("filterByUrlToken retorna [] para campo desconocido", () => {
+    const state = InitialStaffMembersStateResponse.empty();
+    const token = new UrlToken(
+      "unknown",
+      ["X"],
+      TokenType.ATTRIBUTE_MULTISELECT,
+      "dummy"
+    );
+
+    token.isLoadable = () => true;
+    expect(state.filterByUrlToken(token)).toEqual([]);
+  });
+
+  it("no falla si los slugs son null/undefined", () => {
+    const state = new InitialStaffMembersStateResponse([
+      { slug: null, label: "Nulo", value: "X" },
+      { slug: undefined as any, label: "Undef", value: "Y" },
+      { slug: "ALPHA", label: "Alpha", value: "ALPHA" }
+    ]);
+    const token = new UrlToken(
+      "staffMemberStatus",
+      ["ALPHA"],
+      TokenType.ATTRIBUTE_MULTISELECT,
+      "dummy"
+    );
+    
+    token.isLoadable = () => true;
+    expect(state.filterByUrlToken(token)).toEqual([
+      { slug: "ALPHA", label: "Alpha", value: "ALPHA" }
+    ]);
   });
 });

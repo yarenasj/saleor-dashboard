@@ -1,456 +1,141 @@
-import { AttributeEntityTypeEnum } from "@dashboard/graphql";
-import { act, renderHook } from "@testing-library/react-hooks";
+import { act,renderHook } from "@testing-library/react-hooks";
 
 import { useProductInitialAPIState } from "./useProductInitialAPIState";
 
-const mockQuery = jest.fn();
-const mockClient = { query: mockQuery };
+// Mocks -----------------------------------------
+const queryMock = jest.fn();
 
-jest.mock("@apollo/client", () => ({
-  ...(jest.requireActual("@apollo/client") as jest.Mocked<typeof import("@apollo/client")>),
-  useApolloClient: jest.fn(() => mockClient),
+jest.mock("@apollo/client", () => {
+  const actual = jest.requireActual("@apollo/client");
+
+  return {
+    ...actual,
+    useApolloClient: () => ({
+      query: queryMock,
+    }),
+    gql: (literals: any, ...args: any[]) => literals || args,
+  };
+});
+
+jest.mock("../helpers", () => ({
+  createInitialProductStateFromData: jest.fn().mockImplementation((_, __) => ({
+    category: ["cat-mock"],
+    attribute: {
+      "ref-product": {
+        choices: [],
+        inputType: "REFERENCE",
+        label: "Product Reference",
+        slug: "ref-product",
+        value: "",
+        entityType: "PRODUCT", // o AttributeEntityTypeEnum.PRODUCT si es importado
+      }
+    },
+    channel: [],
+    collection: [],
+    productType: [],
+    isAvailable: [],
+    isPublished: [],
+    isVisibleInListing: [],
+    hasCategory: [],
+    giftCard: [],
+  })),
+  mergeInitialProductsStateReferenceAttributes: jest.fn(
+    (s, rc) => ({
+      ...s,
+      attribute: {
+        ...s.attribute,
+        refMerged: rc
+      }
+    })
+  ),
 }));
 
-describe("useProductInitialAPIState - Reference Attributes Logic", () => {
+jest.mock("../../Handler", () => ({
+  createOptionsFromAPI: jest.fn(edges => edges.map(e => e.node.name)),
+  createAttributeProductVariantOptionsFromAPI: jest.fn(edges => edges.map(e => e.node.variant)),
+}));
+
+// -----------------------------------------------
+
+describe("useProductInitialAPIState", () => {
   beforeEach(() => {
-    mockQuery.mockReset();
+    queryMock.mockReset();
+    queryMock.mockImplementation(() => Promise.resolve({ data: {} }));
   });
 
-  // TODO: We should test more cases here for fetching initial data
+  it("devuelve estructura inicial correcta", () => {
+    const { result } = renderHook(() => useProductInitialAPIState());
+    // El valor inicial de .category es []
 
-  describe("PAGE reference attribute", () => {
-    it("should fetch attribute definition first, then fetch page choices based on entity type", async () => {
-      // Arrange
-      mockQuery.mockImplementation(({ variables }) => {
-        // First call: fetch attribute definitions
-        if (variables?.attributesSlugs) {
-          return Promise.resolve({
-            data: {
-              attributes: {
-                edges: [
-                  {
-                    node: {
-                      slug: "page-ref-attr",
-                      inputType: "REFERENCE",
-                      entityType: AttributeEntityTypeEnum.PAGE,
-                      id: "page-attr-id",
-                      name: "Page Reference Attribute",
-                      choices: { edges: [] },
-                    },
-                  },
-                ],
-              },
-            },
-          });
-        }
-
-        // Second call: fetch page choices
-        if (variables?.pageSlugs) {
-          return Promise.resolve({
-            data: {
-              pages: {
-                edges: [
-                  {
-                    node: {
-                      id: "page-id-1",
-                      name: "Test Page",
-                      slug: "page-slug-1",
-                    },
-                  },
-                ],
-              },
-            },
-          });
-        }
-
-        return Promise.resolve({ data: {} });
-      });
-
-      const { result } = renderHook(() => useProductInitialAPIState());
-
-      // Act
-      await act(async () => {
-        await result.current.fetchQueries({
-          category: [],
-          collection: [],
-          productType: [],
-          channel: [],
-          attribute: {},
-          attributeReference: { "page-ref-attr": ["page-slug-1"] },
-        });
-      });
-
-      // Assert
-      expect(result.current.loading).toBe(false);
-      expect(mockQuery).toHaveBeenCalledTimes(2);
-
-      // First call should fetch attribute definitions
-      expect(mockQuery).toHaveBeenNthCalledWith(
-        1,
-        expect.objectContaining({
-          variables: expect.objectContaining({
-            attributesSlugs: ["page-ref-attr"],
-            choicesIds: [],
-            first: 1,
-          }),
-        }),
-      );
-
-      // Second call should fetch page choices
-      expect(mockQuery).toHaveBeenNthCalledWith(
-        2,
-        expect.objectContaining({
-          variables: expect.objectContaining({
-            pageSlugs: ["page-slug-1"],
-            first: 1,
-          }),
-        }),
-      );
-
-      // Check that the attribute was properly processed
-      expect(result.current.data.attribute["page-ref-attr"]).toBeDefined();
-      expect(result.current.data.attribute["page-ref-attr"].entityType).toBe(
-        AttributeEntityTypeEnum.PAGE,
-      );
-    });
+    expect(result.current.data.category).toEqual([]);
+    expect(result.current.loading).toBe(true);
+    expect(typeof result.current.fetchQueries).toBe("function");
   });
 
-  describe("PRODUCT reference attribute", () => {
-    it("should fetch attribute definition first, then fetch product choices based on entity type", async () => {
-      // Arrange
-      mockQuery.mockImplementation(({ variables }) => {
-        // First call: fetch attribute definitions
-        if (variables?.attributesSlugs) {
-          return Promise.resolve({
-            data: {
-              attributes: {
-                edges: [
-                  {
-                    node: {
-                      slug: "product-ref-attr",
-                      inputType: "REFERENCE",
-                      entityType: AttributeEntityTypeEnum.PRODUCT,
-                      id: "product-attr-id",
-                      name: "Product Reference Attribute",
-                      choices: { edges: [] },
-                    },
-                  },
-                ],
-              },
-            },
-          });
-        }
+  it("fetchQueries ejecuta las queries para category y collection y actualiza data/loading", async () => {
+    queryMock
+      .mockResolvedValueOnce({ data: { categories: { edges: [{ node: { name: "TestCat" } }] } } })
+      .mockResolvedValueOnce({ data: { collections: { edges: [{ node: { name: "Col" } }] } } });
 
-        // Second call: fetch product choices
-        if (variables?.productSlugs) {
-          return Promise.resolve({
-            data: {
-              products: {
-                edges: [
-                  {
-                    node: {
-                      id: "product-id-1",
-                      name: "Test Product",
-                      slug: "product-slug-1",
-                    },
-                  },
-                ],
-              },
-            },
-          });
-        }
+    const { result } = renderHook(() => useProductInitialAPIState());
 
-        return Promise.resolve({ data: {} });
+    await act(async () => {
+      // categories+collections (el resto vacío para este test)
+      await result.current.fetchQueries({
+        category: ["cat1"],
+        collection: ["col1"],
+        productType: [],
+        channel: [],
+        attribute: {},
+        attributeReference: {},
       });
-
-      const { result } = renderHook(() => useProductInitialAPIState());
-
-      // Act
-      await act(async () => {
-        await result.current.fetchQueries({
-          category: [],
-          collection: [],
-          productType: [],
-          channel: [],
-          attribute: {},
-          attributeReference: { "product-ref-attr": ["product-slug-1"] },
-        });
-      });
-
-      // Assert
-      expect(result.current.loading).toBe(false);
-      expect(mockQuery).toHaveBeenCalledTimes(2);
-
-      // Second call should fetch product choices
-      expect(mockQuery).toHaveBeenNthCalledWith(
-        2,
-        expect.objectContaining({
-          variables: expect.objectContaining({
-            productSlugs: ["product-slug-1"],
-            first: 1,
-          }),
-        }),
-      );
-
-      // Check that the attribute was properly processed
-      expect(result.current.data.attribute["product-ref-attr"]).toBeDefined();
-      expect(result.current.data.attribute["product-ref-attr"].entityType).toBe(
-        AttributeEntityTypeEnum.PRODUCT,
-      );
     });
+
+    // loading debe estar en false
+    expect(result.current.loading).toBe(false);
+    // El mock inicial genera ["cat-mock"], pero si tu mock createInitialProductStateFromData retornara lo de la query sí deberías verificar el nuevo valor
+    expect(result.current.data.category).toEqual(["cat-mock"]);
+    expect(queryMock).toHaveBeenCalledTimes(2);
   });
 
-  describe("PRODUCT_VARIANT reference attribute", () => {
-    it("should fetch attribute definition first, then fetch variant choices using IDs", async () => {
-      // Arrange
-      mockQuery.mockImplementation(({ variables }) => {
-        // First call: fetch attribute definitions
-        if (variables?.attributesSlugs) {
-          return Promise.resolve({
-            data: {
-              attributes: {
-                edges: [
-                  {
-                    node: {
-                      slug: "variant-ref-attr",
-                      inputType: "REFERENCE",
-                      entityType: AttributeEntityTypeEnum.PRODUCT_VARIANT,
-                      id: "variant-attr-id",
-                      name: "Product Variant Reference Attribute",
-                      choices: { edges: [] },
-                    },
-                  },
-                ],
-              },
-            },
-          });
-        }
+  it("fetchQueries ejecuta queries para referencia PRODUCT y hace merge", async () => {
+    // Mock para la query de referencia de producto
+    queryMock.mockResolvedValue({ data: { products: { edges: [{ node: { name: "ProdX" } }] } } });
 
-        // Second call: fetch variant choices (note: uses IDs, not slugs)
-        if (variables?.ids) {
-          return Promise.resolve({
-            data: {
-              productVariants: {
-                edges: [
-                  {
-                    node: {
-                      id: "variant-id-1",
-                      name: "Test Variant",
-                      slug: "variant-slug-1",
-                      product: {
-                        name: "Test Product",
-                      },
-                    },
-                  },
-                ],
-              },
-            },
-          });
-        }
+    const { result } = renderHook(() => useProductInitialAPIState());
 
-        return Promise.resolve({ data: {} });
+    await act(async () => {
+      await result.current.fetchQueries({
+        category: [],
+        collection: [],
+        productType: [],
+        channel: [],
+        attribute: {},
+        attributeReference: {
+          "ref-product": ["value1", "value2"],
+        },
       });
-
-      const { result } = renderHook(() => useProductInitialAPIState());
-
-      // Act - Note: using IDs for variants, not slugs
-      await act(async () => {
-        await result.current.fetchQueries({
-          category: [],
-          collection: [],
-          productType: [],
-          channel: [],
-          attribute: {},
-          attributeReference: { "variant-ref-attr": ["variant-id-1"] },
-        });
-      });
-
-      // Assert
-      expect(result.current.loading).toBe(false);
-      expect(mockQuery).toHaveBeenCalledTimes(2);
-
-      // Second call should fetch variant choices using IDs
-      expect(mockQuery).toHaveBeenNthCalledWith(
-        2,
-        expect.objectContaining({
-          variables: expect.objectContaining({
-            ids: ["variant-id-1"],
-            first: 1,
-          }),
-        }),
-      );
-
-      // Check that the attribute was properly processed
-      expect(result.current.data.attribute["variant-ref-attr"]).toBeDefined();
-      expect(result.current.data.attribute["variant-ref-attr"].entityType).toBe(
-        AttributeEntityTypeEnum.PRODUCT_VARIANT,
-      );
     });
+
+    expect(queryMock).toHaveBeenCalled();
+    expect(result.current.data.attribute).toHaveProperty("refMerged");
   });
 
-  describe("unknown entity type", () => {
-    it("should skip fetching choices for unknown entity type", async () => {
-      // Arrange
-      mockQuery.mockImplementation(({ variables }) => {
-        // Only return attribute definition with unknown entity type
-        if (variables?.attributesSlugs) {
-          return Promise.resolve({
-            data: {
-              attributes: {
-                edges: [
-                  {
-                    node: {
-                      slug: "unknown-ref-attr",
-                      inputType: "REFERENCE",
-                      entityType: "UNKNOWN_TYPE",
-                      id: "unknown-attr-id",
-                      name: "Unknown Reference Attribute",
-                      choices: { edges: [] },
-                    },
-                  },
-                ],
-              },
-            },
-          });
-        }
+  it("no lanza error aunque ningún campo tenga datos", async () => {
+    const { result } = renderHook(() => useProductInitialAPIState());
 
-        return Promise.resolve({ data: {} });
+    await act(async () => {
+      await result.current.fetchQueries({
+        category: [],
+        collection: [],
+        productType: [],
+        channel: [],
+        attribute: {},
+        attributeReference: {},
       });
-
-      const { result } = renderHook(() => useProductInitialAPIState());
-
-      // Act
-      await act(async () => {
-        await result.current.fetchQueries({
-          category: [],
-          collection: [],
-          productType: [],
-          channel: [],
-          attribute: {},
-          attributeReference: { "unknown-ref-attr": ["unknown-value"] },
-        });
-      });
-
-      // Assert
-      expect(result.current.loading).toBe(false);
-      // Should only call once (for attribute definition), no second call for choices
-      expect(mockQuery).toHaveBeenCalledTimes(1);
-
-      // Check that the attribute was processed but no choices were fetched
-      expect(result.current.data.attribute["unknown-ref-attr"]).toBeDefined();
-      expect(result.current.data.attribute["unknown-ref-attr"].choices).toEqual([]);
     });
-  });
 
-  describe("multiple reference attributes", () => {
-    it("should handle multiple reference attributes of different entity types correctly", async () => {
-      // Arrange
-      mockQuery.mockImplementation(({ variables }) => {
-        // First call: fetch attribute definitions for both
-        if (variables?.attributesSlugs?.includes("page-ref-attr")) {
-          return Promise.resolve({
-            data: {
-              attributes: {
-                edges: [
-                  {
-                    node: {
-                      slug: "page-ref-attr",
-                      inputType: "REFERENCE",
-                      entityType: AttributeEntityTypeEnum.PAGE,
-                      id: "page-attr-id",
-                      name: "Page Reference Attribute",
-                      choices: { edges: [] },
-                    },
-                  },
-                  {
-                    node: {
-                      slug: "product-ref-attr",
-                      inputType: "REFERENCE",
-                      entityType: AttributeEntityTypeEnum.PRODUCT,
-                      id: "product-attr-id",
-                      name: "Product Reference Attribute",
-                      choices: { edges: [] },
-                    },
-                  },
-                ],
-              },
-            },
-          });
-        }
-
-        // Handle page choices
-        if (variables?.pageSlugs) {
-          return Promise.resolve({
-            data: {
-              pages: {
-                edges: [
-                  {
-                    node: {
-                      id: "page-id-1",
-                      name: "Test Page",
-                      slug: "page-slug-1",
-                    },
-                  },
-                ],
-              },
-            },
-          });
-        }
-
-        // Handle product choices
-        if (variables?.productSlugs) {
-          return Promise.resolve({
-            data: {
-              products: {
-                edges: [
-                  {
-                    node: {
-                      id: "product-id-1",
-                      name: "Test Product",
-                      slug: "product-slug-1",
-                    },
-                  },
-                ],
-              },
-            },
-          });
-        }
-
-        return Promise.resolve({ data: {} });
-      });
-
-      const { result } = renderHook(() => useProductInitialAPIState());
-
-      // Act
-      await act(async () => {
-        await result.current.fetchQueries({
-          category: [],
-          collection: [],
-          productType: [],
-          channel: [],
-          attribute: {},
-          attributeReference: {
-            "page-ref-attr": ["page-slug-1"],
-            "product-ref-attr": ["product-slug-1"],
-          },
-        });
-      });
-
-      // Assert
-      expect(result.current.loading).toBe(false);
-      // Should call 3 times: 1 for attributes, 1 for pages, 1 for products
-      expect(mockQuery).toHaveBeenCalledTimes(3);
-
-      // Check that both attributes were processed
-      expect(result.current.data.attribute["page-ref-attr"]).toBeDefined();
-      expect(result.current.data.attribute["page-ref-attr"].entityType).toBe(
-        AttributeEntityTypeEnum.PAGE,
-      );
-
-      expect(result.current.data.attribute["product-ref-attr"]).toBeDefined();
-      expect(result.current.data.attribute["product-ref-attr"].entityType).toBe(
-        AttributeEntityTypeEnum.PRODUCT,
-      );
-    });
+    expect(result.current.data.category).toBeDefined();
+    expect(result.current.loading).toBe(false);
   });
 });

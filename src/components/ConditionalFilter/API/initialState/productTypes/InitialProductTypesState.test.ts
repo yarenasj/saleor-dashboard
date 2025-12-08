@@ -1,70 +1,93 @@
-import { UrlEntry, UrlToken } from "../../../ValueProvider/UrlToken";
+import { TokenType,UrlToken } from "@dashboard/components/ConditionalFilter/ValueProvider/UrlToken";
+
 import { InitialProductTypesStateResponse } from "./InitialProductTypesState";
 
-describe("ConditionalFilter / API / Page / InitialProductTypesState", () => {
-  it("should filter by product type", () => {
-    // Arrange
-    const initialPageState = InitialProductTypesStateResponse.empty();
+describe("InitialProductTypesStateResponse", () => {
+  it("empty() retorna ambos arrays vacíos", () => {
+    const state = InitialProductTypesStateResponse.empty();
 
-    initialPageState.typeOfProduct = [
-      {
-        label: "Type 1",
-        value: "type-1",
-        slug: "type-1",
-      },
-      {
-        label: "Type 2",
-        value: "type-2",
-        slug: "type-2",
-      },
-    ];
-
-    const token = UrlToken.fromUrlEntry(new UrlEntry("s0.typeOfProduct", "type-2"));
-    const expectedOutput = [
-      {
-        label: "Type 2",
-        value: "type-2",
-        slug: "type-2",
-      },
-    ];
-
-    // Act
-    const result = initialPageState.filterByUrlToken(token);
-
-    // Assert
-    expect(result).toEqual(expectedOutput);
+    expect(state.typeOfProduct).toEqual([]);
+    expect(state.configurable).toEqual([]);
   });
 
-  it("should filter by configurable", () => {
-    // Arrange
-    const initialPageState = InitialProductTypesStateResponse.empty();
+  it("filterByUrlToken retorna array/array si !token.isLoadable()", () => {
+    const state = InitialProductTypesStateResponse.empty();
+    const token = new UrlToken(
+      "typeOfProduct",
+      ["simple"],
+      TokenType.ATTRIBUTE_MULTISELECT,
+      "dummy"
+    );
 
-    initialPageState.configurable = [
-      {
-        label: "Yes",
-        value: "CONFIGURABLE",
-        slug: "yes",
-      },
-      {
-        label: "No",
-        value: "SIMPLE",
-        slug: "no",
-      },
-    ];
+    token.isLoadable = () => false;
+    expect(state.filterByUrlToken(token)).toEqual([["simple"]]);
+  });
 
-    const token = UrlToken.fromUrlEntry(new UrlEntry("s0.configurable", "no"));
-    const expectedOutput = [
-      {
-        label: "No",
-        value: "SIMPLE",
-        slug: "no",
-      },
-    ];
+  it("filterByUrlToken filtra typeOfProduct por slug", () => {
+    const state = new InitialProductTypesStateResponse(
+      [
+        { slug: "simple", label: "Simple", value: "simple" },
+        { slug: "config", label: "Config", value: "config" }
+      ]
+    );
+    const token = new UrlToken(
+      "typeOfProduct",
+      ["simple"],
+      TokenType.ATTRIBUTE_MULTISELECT,
+      "dummy"
+    );
 
-    // Act
-    const result = initialPageState.filterByUrlToken(token);
+    token.isLoadable = () => true;
+    expect(state.filterByUrlToken(token)).toEqual([
+      { slug: "simple", label: "Simple", value: "simple" }
+    ]);
+  });
 
-    // Assert
-    expect(result).toEqual(expectedOutput);
+  it("filterByUrlToken filtra configurable por slug", () => {
+    const state = new InitialProductTypesStateResponse(
+      [],
+      [
+        { slug: "yes", label: "Yes", value: "yes" },
+        { slug: "no", label: "No", value: "no" }
+      ]
+    );
+    const token = new UrlToken(
+      "configurable",
+      ["yes"],
+      TokenType.ATTRIBUTE_MULTISELECT,
+      "dummy"
+    );
+
+    token.isLoadable = () => true;
+    expect(state.filterByUrlToken(token)).toEqual([
+      { slug: "yes", label: "Yes", value: "yes" }
+    ]);
+  });
+
+  it("filterByUrlToken retorna [] para campo no existente", () => {
+    const state = InitialProductTypesStateResponse.empty();
+    const token = new UrlToken(
+      "doesnotexist",
+      ["nope"],
+      TokenType.ATTRIBUTE_MULTISELECT,
+      "dummy"
+    );
+
+    token.isLoadable = () => true;
+    expect(state.filterByUrlToken(token)).toEqual([]);
+  });
+
+  it("no falla si los slugs son null o undefined", () => {
+    const state = new InitialProductTypesStateResponse([
+      { slug: null, label: "X", value: "X" },
+      { slug: undefined as any, label: "Y", value: "Y" },
+      { slug: "alpha", label: "Alpha", value: "alpha" }
+    ]);
+    const token = new UrlToken("typeOfProduct", ["alpha"], TokenType.ATTRIBUTE_MULTISELECT, "dummy");
+    
+    token.isLoadable = () => true;
+    expect(state.filterByUrlToken(token)).toEqual([
+      { slug: "alpha", label: "Alpha", value: "alpha" }
+    ]);
   });
 });

@@ -1,43 +1,35 @@
-import { ConditionOptions } from "@dashboard/components/ConditionalFilter/FilterElement/ConditionOptions";
-import { ConditionSelected } from "@dashboard/components/ConditionalFilter/FilterElement/ConditionSelected";
-import { ExpressionValue } from "@dashboard/components/ConditionalFilter/FilterElement/FilterElement";
-
-import { Condition, FilterContainer, FilterElement } from "../FilterElement";
 import { getFilterElement } from "./utils";
 
-describe("ConditionalFilter / API / utils / getFilterElement", () => {
-  it("should return filter element at index", () => {
-    // Arrange
-    const firstFilterElement: FilterElement = new FilterElement(
-      new ExpressionValue("price", "Price", "price"),
-      new Condition(
-        ConditionOptions.fromStaticElementName("price"),
-        new ConditionSelected(
-          { label: "price", slug: "price", value: "123" },
-          { type: "price", value: "123", label: "Price" },
-          [],
-          false,
-        ),
-        false,
-      ),
-      false,
-    );
-    const filterContainer: FilterContainer = [firstFilterElement];
+// Mocks minimalistas para los tipos usados
+type FilterElement = { name: string; type?: string };
+type FilterContainer = Array<FilterElement | string | any[]>;
 
-    // Act
-    const result = getFilterElement(filterContainer, 0);
+describe("getFilterElement", () => {
+  it("retorna el elemento si es válido", () => {
+    const elem = { name: "foo", type: "bar" };
+    const container: FilterContainer = [elem];
 
-    // Assert
-    expect(result).toEqual(firstFilterElement);
+    expect(getFilterElement(container as any, 0)).toBe(elem);
   });
 
-  it("throws error when unknown filter element is used", () => {
-    // Arrange
-    const filterContainer: FilterContainer = [];
+  it("lanza error si el elemento es undefined", () => {
+    const container: FilterContainer = [undefined];
 
-    // Act & Assert
-    expect(() => getFilterElement(filterContainer, 2)).toThrowError(
-      "Unknown filter element used to create API handler",
-    );
+    expect(() => getFilterElement(container as any, 0))
+      .toThrow("Unknown filter element used to create API handler");
+  });
+
+  it("lanza error si el elemento es string", () => {
+    const container: FilterContainer = ["notAnElement"];
+
+    expect(() => getFilterElement(container as any, 0))
+      .toThrow("Unknown filter element used to create API handler");
+  });
+
+  it("lanza error si el elemento es array", () => {
+    const container: FilterContainer = [[{ name: "nested" }]];
+    
+    expect(() => getFilterElement(container as any, 0))
+      .toThrow("Unknown filter element used to create API handler");
   });
 });

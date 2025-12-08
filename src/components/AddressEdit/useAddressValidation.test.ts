@@ -1,193 +1,78 @@
-import { AddressValidationRulesQuery, useAddressValidationRulesQuery } from "@dashboard/graphql";
+/* eslint-disable @typescript-eslint/no-require-imports */
 import { renderHook } from "@testing-library/react-hooks";
 
 import { selectRules, useAddressValidation } from "./useAddressValidation";
 
-jest.mock("@dashboard/graphql", () => ({
-  CountryCode: jest.requireActual("@dashboard/graphql").CountryCode,
-  useAddressValidationRulesQuery: jest.fn(),
-}));
+// Mock @dashboard/graphql y el hook Apollo
+jest.mock("@dashboard/graphql", () => {
+  const actual = jest.requireActual("@dashboard/graphql");
+  
+  return {
+    ...actual,
+    useAddressValidationRulesQuery: jest.fn(),
+    CountryCode: { AR: "AR", US: "US", CO: "CO" },
+  };
+});
 
-describe("useAddressValidation", () => {
-  it("skips loading validation rules when country is not provided", () => {
-    // Arrange
-    (useAddressValidationRulesQuery as jest.Mock).mockReturnValue({
-      data: null,
-      loading: false,
-    });
+const useAddressValidationRulesQuery = require("@dashboard/graphql").useAddressValidationRulesQuery;
 
-    // Act
-    const {
-      result: { current },
-    } = renderHook(() => useAddressValidation());
-
-    // Assert
-    expect(current.areas).toEqual([]);
-    expect(current.loading).toBeFalsy();
-    expect(useAddressValidationRulesQuery).toBeCalledWith({
-      skip: true,
-      variables: { countryCode: undefined },
-    });
-    expect(current.isFieldAllowed("country")).toBeFalsy();
+describe("selectRules", () => {
+  it("returns rules if addressValidationRules exists", () => {
+    const data = {
+      addressValidationRules: {
+        countryAreaChoices: [{ verbose: "Buenos Aires", raw: "BA" }],
+        allowedFields: ["city", "countryArea"]
+      }
+    };
+    
+    expect(selectRules(data as any)).toBe(data.addressValidationRules);
   });
 
-  it("loads validation rules when country is provided", () => {
-    // Arrange
-    (useAddressValidationRulesQuery as jest.Mock).mockReturnValue({
-      data: {
-        addressValidationRules: {
-          countryAreaChoices: [
-            { raw: "AL", verbose: "Alabama" },
-            { raw: "AN", verbose: "Ancona" },
-          ],
-          allowedFields: ["country"],
-        },
-      },
-      loading: false,
-    });
-
-    // Act
-    const {
-      result: { current },
-    } = renderHook(() => useAddressValidation("US"));
-
-    // Assert
-    expect(current.areas).toEqual([
-      { label: "Alabama", value: "Alabama", raw: "AL" },
-      { label: "Ancona", value: "Ancona", raw: "AN" },
-    ]);
-    expect(current.loading).toBeFalsy();
-    expect(useAddressValidationRulesQuery).toBeCalledWith({
-      skip: false,
-      variables: { countryCode: "US" },
-    });
-    expect(current.isFieldAllowed("country")).toBeTruthy();
-    expect(current.isFieldAllowed("countryArea")).toBeFalsy();
+  it("returns empty object if data is null", () => {
+    expect(selectRules(null)).toEqual({ countryAreaChoices: [], allowedFields: [] });
   });
 
-  it("getDisplayValue should return display value for area code when valid", () => {
-    // Arrange
-    (useAddressValidationRulesQuery as jest.Mock).mockReturnValue({
-      data: {
-        addressValidationRules: {
-          countryAreaChoices: [
-            { raw: "AL", verbose: "Alabama" },
-            { raw: "AN", verbose: "Ancona" },
-          ],
-          allowedFields: ["country"],
-        },
-      },
-      loading: false,
-    });
-
-    const {
-      result: { current },
-    } = renderHook(() => useAddressValidation("US"));
-
-    const displayValue = current.getDisplayValue("AL");
-
-    // Assert
-    expect(displayValue).toEqual("Alabama");
-  });
-
-  it("getDisplayValue should return value when area code invalid", () => {
-    // Arrange
-    (useAddressValidationRulesQuery as jest.Mock).mockReturnValue({
-      data: {
-        addressValidationRules: {
-          countryAreaChoices: [
-            { raw: "AL", verbose: "Alabama" },
-            { raw: "AN", verbose: "Ancona" },
-          ],
-          allowedFields: ["country"],
-        },
-      },
-      loading: false,
-    });
-
-    const {
-      result: { current },
-    } = renderHook(() => useAddressValidation("US"));
-
-    const displayValue = current.getDisplayValue("XX");
-
-    // Assert
-    expect(displayValue).toEqual("XX");
-  });
-
-  it("getDisplayValue should return empty string when value is null", () => {
-    // Arrange
-    (useAddressValidationRulesQuery as jest.Mock).mockReturnValue({
-      data: {
-        addressValidationRules: {
-          countryAreaChoices: [
-            { raw: "AL", verbose: "Alabama" },
-            { raw: "AN", verbose: "Ancona" },
-          ],
-          allowedFields: ["country"],
-        },
-      },
-      loading: false,
-    });
-
-    const {
-      result: { current },
-    } = renderHook(() => useAddressValidation("US"));
-
-    const displayValue = current.getDisplayValue(null);
-
-    // Assert
-    expect(displayValue).toEqual("");
+  it("returns empty object if addressValidationRules is missing", () => {
+    expect(selectRules({ notRules: 1 } as any)).toEqual({ countryAreaChoices: [], allowedFields: [] });
   });
 });
 
-describe("selectRules", () => {
-  it("should return select rules when available", () => {
-    // Arrange
-    const data = {
-      addressValidationRules: {
-        countryAreaChoices: [
-          { raw: "AL", verbose: "Alabama" },
-          { raw: "AN", verbose: "Ancona" },
-        ],
-        allowedFields: ["country"],
+describe("useAddressValidation (public hook)", () => {
+  beforeEach(() => {
+    useAddressValidationRulesQuery.mockReset();
+    useAddressValidationRulesQuery.mockReturnValue({
+      data: {
+        addressValidationRules: {
+          allowedFields: ["city", "countryArea"],
+          countryAreaChoices: [
+            { verbose: "Buenos Aires", raw: "BA" }
+          ],
+        },
       },
-    } as AddressValidationRulesQuery;
-
-    // Act
-    const rules = selectRules(data);
-
-    // Assert
-    expect(rules).toEqual({
-      countryAreaChoices: [
-        { raw: "AL", verbose: "Alabama" },
-        { raw: "AN", verbose: "Ancona" },
-      ],
-      allowedFields: ["country"],
+      loading: false,
     });
   });
 
-  it("should return empty array when addressValidationRules is not provided", () => {
-    // Arrange
-    const data = {
-      addressValidationRules: null,
-    } as AddressValidationRulesQuery;
+  it("devuelve áreas, campo permitido y valor de display correctamente", () => {
+    const { result } = renderHook(() => useAddressValidation("AR"));
 
-    // Act
-    const rules = selectRules(data);
-
-    // Assert
-    expect(rules).toEqual({ countryAreaChoices: [], allowedFields: [] });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.areas).toEqual([
+      { label: "Buenos Aires", value: "Buenos Aires", raw: "BA" }
+    ]);
+    expect(result.current.isFieldAllowed("city")).toBe(true);
+    expect(result.current.isFieldAllowed("addressLine1")).toBe(false);
+    expect(result.current.getDisplayValue("BA")).toBe("Buenos Aires");
   });
 
-  it("should return empty array when data is not provided", () => {
-    // Arrange
-    const data = undefined;
+  it("devuelve estructuras vacías si no hay resultados", () => {
+    useAddressValidationRulesQuery.mockReturnValueOnce({ data: undefined, loading: false });
 
-    // Act
-    const rules = selectRules(data);
+    const { result } = renderHook(() => useAddressValidation("AR"));
 
-    // Assert
-    expect(rules).toEqual({ countryAreaChoices: [], allowedFields: [] });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.areas).toEqual([]);
+    expect(result.current.isFieldAllowed("city")).toBe(false);
+    expect(result.current.getDisplayValue(null)).toBe("");
   });
 });

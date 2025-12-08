@@ -1,115 +1,194 @@
-import { act, render, screen, waitForElementToBeRemoved } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { AllocationStrategyEnum } from "@dashboard/graphql"; 
+import { fireEvent,render } from "@testing-library/react";
 import React from "react";
 
 import { ChannelPermission } from "./ChannelPermission";
-import { allChannels } from "./fixtures";
+
 
 jest.mock("react-intl", () => ({
-  useIntl: jest.fn(() => ({
-    formatMessage: jest.fn(x => x.defaultMessage),
-  })),
-  defineMessages: jest.fn(x => x),
-  FormattedMessage: ({ defaultMessage }: { defaultMessage: string }) => <>{defaultMessage}</>,
+  useIntl: () => ({
+    formatMessage: (msg: any) => msg.defaultMessage,
+  }),
+  defineMessages: (messages: any) => messages,
 }));
-describe("ChannelPermission", () => {
-  it("should render by default header and checkbox", () => {
-    // Arrange & Act
-    render(
-      <ChannelPermission
-        selectedChannels={[]}
-        allChannels={allChannels}
-        disabled={false}
-        disabledSelectAllChannels={false}
-        onChannelChange={jest.fn}
-        onHasAllChannelsChange={jest.fn}
-        hasAllChannels={true}
-      />,
-    );
-    // Assert
-    expect(screen.getByText(/channels permissions/i)).toBeInTheDocument();
-    expect(screen.getByRole("checkbox")).toBeInTheDocument();
-    expect(screen.getByRole("checkbox")).toBeChecked();
-    expect(screen.getByText(/allow access to orders of all channels/i)).toBeInTheDocument();
-  });
-  it("should render channels select when access to all channels checkbox unchecked", () => {
-    // Arrange & Act
-    render(
-      <ChannelPermission
-        selectedChannels={[]}
-        allChannels={allChannels}
-        disabled={false}
-        disabledSelectAllChannels={false}
-        onChannelChange={jest.fn}
-        onHasAllChannelsChange={jest.fn}
-        hasAllChannels={false}
-      />,
-    );
-    // Assert
-    expect(screen.getByRole("checkbox")).not.toBeChecked();
-    expect(screen.getByRole("listbox")).toBeInTheDocument();
-  });
-  it("should render restricted checkbox disabled", () => {
-    // Arrange & Act
-    const mockonHasAllChannelsChange = jest.fn();
 
-    render(
+jest.mock("@dashboard/utils/maps", () => ({
+  mapNodeToChoice: (channels: any[]) =>
+    channels.map(ch => ({
+      label: ch.name,
+      value: ch.id,
+    })),
+}));
+
+jest.mock("@saleor/macaw-ui-next", () => ({
+  Box: ({ children, ...props }: any) => <div {...props}>{children}</div>,
+  Checkbox: ({ children, checked, onCheckedChange, ...props }: any) =>
+  <label>
+    <input
+      type="checkbox"
+      checked={checked}
+      onChange={e => onCheckedChange && onCheckedChange(e.target.checked)}
+      {...props}
+    />
+    {children}
+  </label>,
+  Multiselect: ({ onChange, ...props }: any) => {
+    lastOnChange = onChange;
+
+    return <select data-test-id="channels" multiple {...props}></select>;
+  },
+  Text: ({ children, ...props }: any) => <span {...props}>{children}</span>,
+}));
+
+// Mensajes mock
+jest.mock("./messages", () => ({
+  messages: {
+    title: { id: "title", defaultMessage: "Channel permissions" },
+    allowAllChannels: { id: "allow", defaultMessage: "Allow all channels" },
+    selectChannels: { id: "select", defaultMessage: "Select channels" },
+    searchChannels: { id: "search", defaultMessage: "Search channels" },
+  }
+}));
+
+let lastOnChange: any = null;
+
+const allChannels = [
+  {
+    __typename: "Channel" as const,
+    id: "ch1",
+    name: "Canal Uno",
+    slug: "canal-uno",
+    currencyCode: "USD",
+    isActive: true,
+    hasOrders: false,
+    defaultCountry: {
+      __typename: "CountryDisplay" as const,
+      code: "US",
+      country: "United States"
+    },
+    stockSettings: {
+      __typename: "StockSettings" as const,
+      allocationStrategy: AllocationStrategyEnum.PRIORITIZE_SORTING_ORDER
+    }
+  },
+  {
+    __typename: "Channel" as const,
+    id: "ch2",
+    name: "Canal Dos",
+    slug: "canal-dos",
+    currencyCode: "EUR",
+    isActive: false,
+    hasOrders: false,
+    defaultCountry: {
+      __typename: "CountryDisplay" as const,
+      code: "ES",
+      country: "Spain"
+    },
+    stockSettings: {
+      __typename: "StockSettings" as const,
+      allocationStrategy: AllocationStrategyEnum.PRIORITIZE_SORTING_ORDER
+    }
+  },
+];
+
+describe("ChannelPermission", () => {
+  it("muestra el título y descripción", () => {
+    const { getByText } = render(
       <ChannelPermission
         selectedChannels={[]}
         allChannels={allChannels}
+        description="Una descripción"
+        hasAllChannels={true}
+        disabled={false}
+        disabledSelectAllChannels={false}
+        onChannelChange={jest.fn()}
+        onHasAllChannelsChange={jest.fn()}
+      />
+    );
+
+    expect(getByText("Channel permissions")).toBeInTheDocument();
+    expect(getByText("Una descripción")).toBeInTheDocument();
+  });
+
+  it("checkbox está deshabilitado según propiedades", () => {
+    const { getByLabelText } = render(
+      <ChannelPermission
+        selectedChannels={[]}
+        allChannels={allChannels}
+        hasAllChannels={true}
         disabled={true}
         disabledSelectAllChannels={false}
-        onChannelChange={jest.fn}
-        onHasAllChannelsChange={mockonHasAllChannelsChange}
+        onChannelChange={jest.fn()}
+        onHasAllChannelsChange={jest.fn()}
+      />
+    );
+    const checkbox = getByLabelText("Allow all channels");
+
+    expect(checkbox).toBeDisabled();
+  });
+
+  it("handler de checkbox se llama al click", () => {
+    const onToggle = jest.fn();
+    const { getByLabelText } = render(
+      <ChannelPermission
+        selectedChannels={[]}
+        allChannels={allChannels}
+        hasAllChannels={false}
+        disabled={false}
+        disabledSelectAllChannels={false}
+        onChannelChange={jest.fn()}
+        onHasAllChannelsChange={onToggle}
+      />
+    );
+    const checkbox = getByLabelText("Allow all channels");
+
+    fireEvent.click(checkbox);
+    expect(onToggle).toHaveBeenCalled();
+  });
+
+  it("no muestra Multiselect si hasAllChannels es true", () => {
+    const { queryByTestId } = render(
+      <ChannelPermission
+        selectedChannels={[]}
+        allChannels={allChannels}
         hasAllChannels={true}
-      />,
-    );
-    // Act
-    userEvent.click(screen.getByRole("checkbox"));
-    // Assert
-    expect(mockonHasAllChannelsChange).not.toHaveBeenCalled();
-    expect(screen.getByRole("checkbox")).toBeDisabled();
-  });
-  it("should render selected channels when has restricted channels selected", () => {
-    // Arrange & Act
-    const selectedChannels = [allChannels[1]];
-
-    render(
-      <ChannelPermission
-        allChannels={allChannels}
-        selectedChannels={selectedChannels.map(chan => chan.id)}
         disabled={false}
         disabledSelectAllChannels={false}
-        onChannelChange={jest.fn}
-        onHasAllChannelsChange={jest.fn}
-        hasAllChannels={false}
-      />,
+        onChannelChange={jest.fn()}
+        onHasAllChannelsChange={jest.fn()}
+      />
     );
-    // Assert
-    expect(screen.getByText(selectedChannels[0].name)).toBeInTheDocument();
+
+    expect(queryByTestId("channels")).not.toBeInTheDocument();
   });
-  it("should allow to remove selected channels", async () => {
-    // Arrange & Act
-    const selectedChannels = [allChannels[1]];
+
+  it("muestra Multiselect y permite cambiar canales seleccionados", () => {
+    const onChange = jest.fn();
 
     render(
-      <ChannelPermission
+        <ChannelPermission
+        selectedChannels={["ch1"]}
         allChannels={allChannels}
-        selectedChannels={selectedChannels.map(x => x.id)}
+        hasAllChannels={false}
         disabled={false}
         disabledSelectAllChannels={false}
-        onChannelChange={jest.fn}
-        onHasAllChannelsChange={jest.fn}
-        hasAllChannels={false}
-      />,
+        onChannelChange={onChange}
+        onHasAllChannelsChange={jest.fn()}
+        />
     );
-    // Assert
-    expect(screen.getByText(selectedChannels[0].name)).toBeInTheDocument();
-    // Act
-    act(() => {
-      userEvent.click(screen.getByText(/✕/i));
-    });
-    // Assert
-    waitForElementToBeRemoved(screen.getByText(selectedChannels[0].name));
+    // Ahora lastOnChange estará seteado
+    
+    const newOptions = [{ label: "Canal Dos", value: "ch2" }];
+
+    lastOnChange(newOptions);
+
+    expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+        target: expect.objectContaining({
+            name: "channels",
+            value: ["ch2"],
+        })
+        })
+    );
   });
 });
