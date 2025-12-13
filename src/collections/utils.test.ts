@@ -1,5 +1,5 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
-// utils.test.ts
+import { ChannelCollectionData } from "@dashboard/channels/utils";
+import { mapEdgesToItems } from "@dashboard/utils/maps";
 
 import {
   createChannelsChangeHandler,
@@ -7,268 +7,947 @@ import {
   getProductsFromSearchResults,
 } from "./utils";
 
-jest.mock("@dashboard/utils/maps", () => ({
-  mapEdgesToItems: jest.fn(),
-}));
+// Mock dependencies
+jest.mock("@dashboard/utils/maps");
 
-const mapEdgesToItems = require("@dashboard/utils/maps").mapEdgesToItems;
+const mockMapEdgesToItems = mapEdgesToItems as jest.MockedFunction<typeof mapEdgesToItems>;
 
-describe("utils.ts", () => {
+describe("utils", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
   describe("createChannelsChangeHandler", () => {
-    it("actualiza el canal dado su id y llama update+triggerChange con la data correcta", () => {
-      const initialChannels = [
+    it("should update channel data and trigger change", () => {
+      // Arrange
+      const channelListings: ChannelCollectionData[] = [
         {
-          id: "ch1",
-          name: "Canal 1",
+          id: "channel-1",
+          name: "Channel 1",
           isPublished: true,
-          publishedAt: "2024-01-01T00:00:00Z",
+          publishedAt: "2023-01-01",
         },
         {
-          id: "ch2",
-          name: "Canal 2",
+          id: "channel-2",
+          name: "Channel 2",
           isPublished: false,
           publishedAt: null,
         },
       ];
-      const updateMock = jest.fn();
-      const triggerMock = jest.fn();
 
-      const handler = createChannelsChangeHandler(initialChannels, updateMock, triggerMock);
+      const updateChannels = jest.fn();
+      const triggerChange = jest.fn();
 
-      // Simula cambio sobre el canal ch2
-      handler("ch2", {
-        isPublished: true,
-        publishedAt: "2025-01-01T00:00:00Z",
-      });
+      const handler = createChannelsChangeHandler(
+        channelListings,
+        updateChannels,
+        triggerChange,
+      );
 
-      expect(updateMock).toHaveBeenCalledWith([
+      const updatedData: Omit<ChannelCollectionData, "name" | "id"> = {
+        isPublished: false,
+        publishedAt: "2023-06-15",
+      };
+
+      // Act
+      handler("channel-1", updatedData);
+
+      // Assert
+      expect(updateChannels).toHaveBeenCalledTimes(1);
+      expect(updateChannels).toHaveBeenCalledWith([
         {
-          id: "ch1",
-          name: "Canal 1",
-          isPublished: true,
-          publishedAt: "2024-01-01T00:00:00Z",
+          id: "channel-1",
+          name: "Channel 1",
+          isPublished: false,
+          publishedAt: "2023-06-15",
         },
         {
-          id: "ch2",
-          name: "Canal 2",
-          isPublished: true,
-          publishedAt: "2025-01-01T00:00:00Z",
+          id: "channel-2",
+          name: "Channel 2",
+          isPublished: false,
+          publishedAt: null,
         },
       ]);
-      expect(triggerMock).toHaveBeenCalled();
+      expect(triggerChange).toHaveBeenCalledTimes(1);
     });
 
-    it("no rompe si la id no existe", () => {
-      const initialChannels = [
+    it("should update first channel in the list", () => {
+      // Arrange
+      const channelListings: ChannelCollectionData[] = [
         {
-          id: "ch1",
-          name: "C1",
+          id: "first",
+          name: "First Channel",
           isPublished: true,
-          publishedAt: "2024-01-01T00:00:00Z",
+          publishedAt: "2023-01-01",
+        },
+        {
+          id: "second",
+          name: "Second Channel",
+          isPublished: true,
+          publishedAt: "2023-02-01",
         },
       ];
-      const updateMock = jest.fn();
-      const triggerMock = jest.fn();
-      const handler = createChannelsChangeHandler(initialChannels, updateMock, triggerMock);
 
-      // Intentar actualizar canal inexistente
-      handler("notfound", {
-        isPublished: false,
-        publishedAt: null,
-      });
+      const updateChannels = jest.fn();
+      const triggerChange = jest.fn();
 
-      expect(updateMock).toHaveBeenCalled();
-      expect(triggerMock).toHaveBeenCalled();
+      const handler = createChannelsChangeHandler(
+        channelListings,
+        updateChannels,
+        triggerChange,
+      );
+
+      // Act
+      handler("first", { isPublished: false, publishedAt: null });
+
+      // Assert
+      expect(updateChannels).toHaveBeenCalledWith([
+        {
+          id: "first",
+          name: "First Channel",
+          isPublished: false,
+          publishedAt: null,
+        },
+        {
+          id: "second",
+          name: "Second Channel",
+          isPublished: true,
+          publishedAt: "2023-02-01",
+        },
+      ]);
+    });
+
+    it("should update last channel in the list", () => {
+      // Arrange
+      const channelListings: ChannelCollectionData[] = [
+        {
+          id: "first",
+          name: "First Channel",
+          isPublished: true,
+          publishedAt: "2023-01-01",
+        },
+        {
+          id: "last",
+          name: "Last Channel",
+          isPublished: true,
+          publishedAt: "2023-02-01",
+        },
+      ];
+
+      const updateChannels = jest.fn();
+      const triggerChange = jest.fn();
+
+      const handler = createChannelsChangeHandler(
+        channelListings,
+        updateChannels,
+        triggerChange,
+      );
+
+      // Act
+      handler("last", { isPublished: false, publishedAt: "2023-12-31" });
+
+      // Assert
+      expect(updateChannels).toHaveBeenCalledWith([
+        {
+          id: "first",
+          name: "First Channel",
+          isPublished: true,
+          publishedAt: "2023-01-01",
+        },
+        {
+          id: "last",
+          name: "Last Channel",
+          isPublished: false,
+          publishedAt: "2023-12-31",
+        },
+      ]);
+    });
+
+    it("should update middle channel in the list", () => {
+      // Arrange
+      const channelListings: ChannelCollectionData[] = [
+        {
+          id: "first",
+          name: "First Channel",
+          isPublished: true,
+          publishedAt: "2023-01-01",
+        },
+        {
+          id: "middle",
+          name: "Middle Channel",
+          isPublished: true,
+          publishedAt: "2023-02-01",
+        },
+        {
+          id: "last",
+          name: "Last Channel",
+          isPublished: true,
+          publishedAt: "2023-03-01",
+        },
+      ];
+
+      const updateChannels = jest.fn();
+      const triggerChange = jest.fn();
+
+      const handler = createChannelsChangeHandler(
+        channelListings,
+        updateChannels,
+        triggerChange,
+      );
+
+      // Act
+      handler("middle", { isPublished: false, publishedAt: null });
+
+      // Assert
+      expect(updateChannels).toHaveBeenCalledWith([
+        {
+          id: "first",
+          name: "First Channel",
+          isPublished: true,
+          publishedAt: "2023-01-01",
+        },
+        {
+          id: "middle",
+          name: "Middle Channel",
+          isPublished: false,
+          publishedAt: null,
+        },
+        {
+          id: "last",
+          name: "Last Channel",
+          isPublished: true,
+          publishedAt: "2023-03-01",
+        },
+      ]);
+    });
+
+    it("should handle single channel list", () => {
+      // Arrange
+      const channelListings: ChannelCollectionData[] = [
+        {
+          id: "only",
+          name: "Only Channel",
+          isPublished: true,
+          publishedAt: "2023-01-01",
+        },
+      ];
+
+      const updateChannels = jest.fn();
+      const triggerChange = jest.fn();
+
+      const handler = createChannelsChangeHandler(
+        channelListings,
+        updateChannels,
+        triggerChange,
+      );
+
+      // Act
+      handler("only", { isPublished: false, publishedAt: null });
+
+      // Assert
+      expect(updateChannels).toHaveBeenCalledWith([
+        {
+          id: "only",
+          name: "Only Channel",
+          isPublished: false,
+          publishedAt: null,
+        },
+      ]);
+      expect(triggerChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("should preserve other channel properties", () => {
+      // Arrange
+      const channelListings: ChannelCollectionData[] = [
+        {
+          id: "channel-1",
+          name: "Channel 1",
+          isPublished: true,
+          publishedAt: "2023-01-01",
+        },
+      ];
+
+      const updateChannels = jest.fn();
+      const triggerChange = jest.fn();
+
+      const handler = createChannelsChangeHandler(
+        channelListings,
+        updateChannels,
+        triggerChange,
+      );
+
+      // Act
+      handler("channel-1", { isPublished: false, publishedAt: "2023-05-01" });
+
+      // Assert
+      const updatedChannels = updateChannels.mock.calls[0][0];
+
+      expect(updatedChannels[0].name).toBe("Channel 1");
+      expect(updatedChannels[0].id).toBe("channel-1");
+    });
+
+    it("should toggle isPublished from false to true", () => {
+      // Arrange
+      const channelListings: ChannelCollectionData[] = [
+        {
+          id: "channel-1",
+          name: "Channel 1",
+          isPublished: false,
+          publishedAt: null,
+        },
+      ];
+
+      const updateChannels = jest.fn();
+      const triggerChange = jest.fn();
+
+      const handler = createChannelsChangeHandler(
+        channelListings,
+        updateChannels,
+        triggerChange,
+      );
+
+      // Act
+      handler("channel-1", { isPublished: true, publishedAt: "2023-07-01" });
+
+      // Assert
+      expect(updateChannels).toHaveBeenCalledWith([
+        {
+          id: "channel-1",
+          name: "Channel 1",
+          isPublished: true,
+          publishedAt: "2023-07-01",
+        },
+      ]);
+    });
+
+    it("should handle multiple channels with mixed published states", () => {
+      // Arrange
+      const channelListings: ChannelCollectionData[] = [
+        {
+          id: "channel-1",
+          name: "Channel 1",
+          isPublished: true,
+          publishedAt: "2023-01-01",
+        },
+        {
+          id: "channel-2",
+          name: "Channel 2",
+          isPublished: false,
+          publishedAt: null,
+        },
+        {
+          id: "channel-3",
+          name: "Channel 3",
+          isPublished: true,
+          publishedAt: "2023-03-01",
+        },
+      ];
+
+      const updateChannels = jest.fn();
+      const triggerChange = jest.fn();
+
+      const handler = createChannelsChangeHandler(
+        channelListings,
+        updateChannels,
+        triggerChange,
+      );
+
+      // Act
+      handler("channel-2", { isPublished: true, publishedAt: "2023-02-15" });
+
+      // Assert
+      expect(updateChannels).toHaveBeenCalledWith([
+        {
+          id: "channel-1",
+          name: "Channel 1",
+          isPublished: true,
+          publishedAt: "2023-01-01",
+        },
+        {
+          id: "channel-2",
+          name: "Channel 2",
+          isPublished: true,
+          publishedAt: "2023-02-15",
+        },
+        {
+          id: "channel-3",
+          name: "Channel 3",
+          isPublished: true,
+          publishedAt: "2023-03-01",
+        },
+      ]);
+    });
+
+    it("should handle unpublishing with null publishedAt", () => {
+      // Arrange
+      const channelListings: ChannelCollectionData[] = [
+        {
+          id: "channel-1",
+          name: "Channel 1",
+          isPublished: true,
+          publishedAt: "2023-01-01",
+        },
+      ];
+
+      const updateChannels = jest.fn();
+      const triggerChange = jest.fn();
+
+      const handler = createChannelsChangeHandler(
+        channelListings,
+        updateChannels,
+        triggerChange,
+      );
+
+      // Act
+      handler("channel-1", { isPublished: false, publishedAt: null });
+
+      // Assert
+      expect(updateChannels).toHaveBeenCalledWith([
+        {
+          id: "channel-1",
+          name: "Channel 1",
+          isPublished: false,
+          publishedAt: null,
+        },
+      ]);
+    });
+
+    it("should update publishedAt while keeping isPublished true", () => {
+      // Arrange
+      const channelListings: ChannelCollectionData[] = [
+        {
+          id: "channel-1",
+          name: "Channel 1",
+          isPublished: true,
+          publishedAt: "2023-01-01",
+        },
+      ];
+
+      const updateChannels = jest.fn();
+      const triggerChange = jest.fn();
+
+      const handler = createChannelsChangeHandler(
+        channelListings,
+        updateChannels,
+        triggerChange,
+      );
+
+      // Act
+      handler("channel-1", { isPublished: true, publishedAt: "2023-08-15" });
+
+      // Assert
+      expect(updateChannels).toHaveBeenCalledWith([
+        {
+          id: "channel-1",
+          name: "Channel 1",
+          isPublished: true,
+          publishedAt: "2023-08-15",
+        },
+      ]);
     });
   });
 
   describe("getAssignedProductIdsToCollection", () => {
-    const mockCollection = {
-        __typename: "Collection" as const,
-        id: "c123",
-        slug: "coleccion-prueba",
-        name: "Colección Prueba",
-        description: "Descripción de la colección",
-        seoDescription: "SEO desc",
-        seoTitle: "SEO título",
-        backgroundImage: {
-            __typename: "Image" as const,
-            alt: "alt",
-            url: "https://test.com/img.jpg",
-        },
-        channelListings: [],
-        metadata: [],
-        privateMetadata: [],
-    };
+    it("should return empty object when queryData is undefined", () => {
+      // Arrange
+      const collection: any = {
+        id: "collection-1",
+        name: "Test Collection",
+      };
 
-    const mockQueryData = {
-        __typename: "ProductCountableConnection" as const,
+      // Act
+      const result = getAssignedProductIdsToCollection(collection, undefined);
+
+      // Assert
+      expect(result).toEqual({});
+    });
+
+    it("should return empty object when collection is undefined", () => {
+      // Arrange
+      const queryData: any = {
+        edges: [],
+      };
+
+      // Act
+      const result = getAssignedProductIdsToCollection(undefined, queryData);
+
+      // Assert
+      expect(result).toEqual({});
+    });
+
+    it("should return empty object when collection is null", () => {
+      // Arrange
+      const queryData: any = {
+        edges: [],
+      };
+
+      // Act
+      const result = getAssignedProductIdsToCollection(null, queryData);
+
+      // Assert
+      expect(result).toEqual({});
+    });
+
+    it("should return empty object when both are undefined", () => {
+      // Act
+      const result = getAssignedProductIdsToCollection(undefined, undefined);
+
+      // Assert
+      expect(result).toEqual({});
+    });
+
+    it("should return product ids that belong to the collection", () => {
+      // Arrange
+      const collection: any = {
+        id: "collection-1",
+        name: "Test Collection",
+      };
+
+      const queryData: any = {
         edges: [
-            {
-            __typename: "ProductCountableEdge" as const,
+          {
             node: {
-                __typename: "Product" as const,
-                id: "prod1",
-                name: "Producto prod1",
-                productType: {
-                __typename: "ProductType" as const,
-                id: "pt-prod1",
-                name: "Tipo",
-                },
-                thumbnail: {
-                __typename: "Image" as const,
-                url: "https://mock.com/img1.jpg",
-                },
-                channelListings: [
-                {
-                    __typename: "ProductChannelListing" as const,
-                    id: "chl1",
-                    isPublished: true,
-                    publishedAt: "2024-01-01T00:00:00Z",
-                    isAvailableForPurchase: true,
-                    availableForPurchaseAt: "2024-01-01T00:00:00Z",
-                    visibleInListings: true,
-                    channel: {
-                    __typename: "Channel" as const,
-                    id: "channel1",
-                    name: "Channel 1",
-                    currencyCode: "USD",
-                    },
-                },
-                ],
-                variants: [
-                {
-                    __typename: "ProductVariant" as const,
-                    id: "var1",
-                    name: "V1",
-                    sku: "sku1",
-                    product: {
-                    __typename: "Product" as const,
-                    id: "prod1",
-                    name: "Producto prod1",
-                    thumbnail: { __typename: "Image" as const, url: "https://mock.com/img1.jpg" },
-                    productType: {
-                        __typename: "ProductType" as const,
-                        id: "pt-prod1",
-                        name: "Tipo",
-                    },
-                    },
-                    channelListings: [
-                    {
-                        __typename: "ProductVariantChannelListing" as const,
-                        channel: {
-                        __typename: "Channel" as const,
-                        id: "channel1",
-                        isActive: true,
-                        name: "Channel1",
-                        currencyCode: "USD",
-                        },
-                        price: {
-                        __typename: "Money" as const,
-                        amount: 9.99,
-                        currency: "USD",
-                        },
-                    },
-                    ],
-                },
-                ],
-                collections: [
-                { __typename: "Collection" as const, id: "c123" },
-                { __typename: "Collection" as const, id: "c456" },
-                ],
+              id: "product-1",
+              collections: [{ id: "collection-1" }],
             },
-            },
-            {
-            __typename: "ProductCountableEdge" as const,
+          },
+          {
             node: {
-                __typename: "Product" as const,
-                id: "prod2",
-                name: "Producto prod2",
-                productType: {
-                __typename: "ProductType" as const,
-                id: "pt-prod2",
-                name: "Tipo",
-                },
-                thumbnail: {
-                __typename: "Image" as const,
-                url: "https://mock.com/img2.jpg",
-                },
-                channelListings: [],
-                variants: [],
-                collections: [
-                { __typename: "Collection" as const, id: "c456" },
-                ],
+              id: "product-2",
+              collections: [{ id: "collection-1" }],
             },
-            },
-            {
-            __typename: "ProductCountableEdge" as const,
-            node: {
-                __typename: "Product" as const,
-                id: "prod3",
-                name: "Producto prod3",
-                productType: {
-                __typename: "ProductType" as const,
-                id: "pt-prod3",
-                name: "Tipo",
-                },
-                thumbnail: {
-                __typename: "Image" as const,
-                url: "https://mock.com/img3.jpg",
-                },
-                channelListings: [],
-                variants: [],
-                collections: [
-                { __typename: "Collection" as const, id: "c123" },
-                ],
-            },
-            },
+          },
         ],
-        pageInfo: {
-            __typename: "PageInfo" as const,
-            endCursor: null,
-            hasNextPage: false,
-            hasPreviousPage: false,
-            startCursor: null,
-        },      
-    };
+      };
 
-    it("devuelve un objeto con ids de productos asignados a la colección dada", () => {
-      const ids = getAssignedProductIdsToCollection(mockCollection, mockQueryData);
+      // Act
+      const result = getAssignedProductIdsToCollection(collection, queryData);
 
-      expect(ids).toEqual({
-        prod1: true,
-        prod3: true,
+      // Assert
+      expect(result).toEqual({
+        "product-1": true,
+        "product-2": true,
       });
-      expect(ids).not.toHaveProperty("prod2");
     });
 
-    it("devuelve {} si collection es null", () => {
-      expect(getAssignedProductIdsToCollection(null as any, mockQueryData)).toEqual({});
+    it("should filter out products not in the collection", () => {
+      // Arrange
+      const collection: any = {
+        id: "collection-1",
+        name: "Test Collection",
+      };
+
+      const queryData: any = {
+        edges: [
+          {
+            node: {
+              id: "product-1",
+              collections: [{ id: "collection-1" }],
+            },
+          },
+          {
+            node: {
+              id: "product-2",
+              collections: [{ id: "collection-2" }],
+            },
+          },
+          {
+            node: {
+              id: "product-3",
+              collections: [{ id: "collection-1" }],
+            },
+          },
+        ],
+      };
+
+      // Act
+      const result = getAssignedProductIdsToCollection(collection, queryData);
+
+      // Assert
+      expect(result).toEqual({
+        "product-1": true,
+        "product-3": true,
+      });
     });
 
-    it("devuelve {} si queryData es undefined", () => {
-      expect(getAssignedProductIdsToCollection(mockCollection, undefined)).toEqual({});
+    it("should handle products with multiple collections", () => {
+      // Arrange
+      const collection: any = {
+        id: "collection-1",
+        name: "Test Collection",
+      };
+
+      const queryData: any = {
+        edges: [
+          {
+            node: {
+              id: "product-1",
+              collections: [
+                { id: "collection-1" },
+                { id: "collection-2" },
+                { id: "collection-3" },
+              ],
+            },
+          },
+          {
+            node: {
+              id: "product-2",
+              collections: [{ id: "collection-2" }, { id: "collection-3" }],
+            },
+          },
+        ],
+      };
+
+      // Act
+      const result = getAssignedProductIdsToCollection(collection, queryData);
+
+      // Assert
+      expect(result).toEqual({
+        "product-1": true,
+      });
+    });
+
+    it("should return empty object when no products match", () => {
+      // Arrange
+      const collection: any = {
+        id: "collection-1",
+        name: "Test Collection",
+      };
+
+      const queryData: any = {
+        edges: [
+          {
+            node: {
+              id: "product-1",
+              collections: [{ id: "collection-2" }],
+            },
+          },
+          {
+            node: {
+              id: "product-2",
+              collections: [{ id: "collection-3" }],
+            },
+          },
+        ],
+      };
+
+      // Act
+      const result = getAssignedProductIdsToCollection(collection, queryData);
+
+      // Assert
+      expect(result).toEqual({});
+    });
+
+    it("should handle empty edges array", () => {
+      // Arrange
+      const collection: any = {
+        id: "collection-1",
+        name: "Test Collection",
+      };
+
+      const queryData: any = {
+        edges: [],
+      };
+
+      // Act
+      const result = getAssignedProductIdsToCollection(collection, queryData);
+
+      // Assert
+      expect(result).toEqual({});
+    });
+
+    it("should handle products with empty collections array", () => {
+      // Arrange
+      const collection: any = {
+        id: "collection-1",
+        name: "Test Collection",
+      };
+
+      const queryData: any = {
+        edges: [
+          {
+            node: {
+              id: "product-1",
+              collections: [],
+            },
+          },
+        ],
+      };
+
+      // Act
+      const result = getAssignedProductIdsToCollection(collection, queryData);
+
+      // Assert
+      expect(result).toEqual({});
+    });
+
+    it("should handle products with null collections", () => {
+      // Arrange
+      const collection: any = {
+        id: "collection-1",
+        name: "Test Collection",
+      };
+
+      const queryData: any = {
+        edges: [
+          {
+            node: {
+              id: "product-1",
+              collections: null,
+            },
+          },
+        ],
+      };
+
+      // Act
+      const result = getAssignedProductIdsToCollection(collection, queryData);
+
+      // Assert
+      expect(result).toEqual({});
+    });
+
+    it("should handle single product in collection", () => {
+      // Arrange
+      const collection: any = {
+        id: "collection-1",
+        name: "Test Collection",
+      };
+
+      const queryData: any = {
+        edges: [
+          {
+            node: {
+              id: "product-1",
+              collections: [{ id: "collection-1" }],
+            },
+          },
+        ],
+      };
+
+      // Act
+      const result = getAssignedProductIdsToCollection(collection, queryData);
+
+      // Assert
+      expect(result).toEqual({
+        "product-1": true,
+      });
     });
   });
 
   describe("getProductsFromSearchResults", () => {
-    it("devuelve productos sin falsy ids", () => {
-      mapEdgesToItems.mockReturnValue([
-        { id: "1", name: "foo" },
-        { id: "", name: "bar" },
-        { id: "2", name: "baz" },
-      ]);
-      // searchResults debe tener .search (aunque para el mock no importa su contenido)
-      expect(getProductsFromSearchResults({ search: {} } as any)).toEqual([
-        { id: "1", name: "foo" },
-        { id: "2", name: "baz" },
+    it("should return empty array when searchResults is undefined", () => {
+      // Act
+      const result = getProductsFromSearchResults(undefined);
+
+      // Assert
+      expect(result).toEqual([]);
+    });
+
+    it("should return empty array when search property is undefined", () => {
+      // Arrange
+      const searchResults: any = {
+        search: undefined,
+      };
+
+      // Act
+      const result = getProductsFromSearchResults(searchResults);
+
+      // Assert
+      expect(result).toEqual([]);
+    });
+
+    it("should return empty array when search is null", () => {
+      // Arrange
+      const searchResults: any = {
+        search: null,
+      };
+
+      // Act
+      const result = getProductsFromSearchResults(searchResults);
+
+      // Assert
+      expect(result).toEqual([]);
+    });
+
+    it("should return products from search results", () => {
+      // Arrange
+      const searchResults: any = {
+        search: {
+          edges: [
+            { node: { id: "product-1", name: "Product 1" } },
+            { node: { id: "product-2", name: "Product 2" } },
+          ],
+        },
+      };
+
+      const mappedProducts = [
+        { id: "product-1", name: "Product 1" },
+        { id: "product-2", name: "Product 2" },
+      ];
+
+      mockMapEdgesToItems.mockReturnValue(mappedProducts);
+
+      // Act
+      const result = getProductsFromSearchResults(searchResults);
+
+      // Assert
+      expect(mockMapEdgesToItems).toHaveBeenCalledWith(searchResults.search);
+      expect(result).toEqual(mappedProducts);
+    });
+
+    it("should filter out products without id", () => {
+      // Arrange
+      const searchResults: any = {
+        search: {
+          edges: [
+            { node: { id: "product-1", name: "Product 1" } },
+            { node: { id: null, name: "Product 2" } },
+            { node: { id: "product-3", name: "Product 3" } },
+          ],
+        },
+      };
+
+      const mappedProducts = [
+        { id: "product-1", name: "Product 1" },
+        { id: null, name: "Product 2" },
+        { id: "product-3", name: "Product 3" },
+      ];
+
+      mockMapEdgesToItems.mockReturnValue(mappedProducts);
+
+      // Act
+      const result = getProductsFromSearchResults(searchResults);
+
+      // Assert
+      expect(result).toEqual([
+        { id: "product-1", name: "Product 1" },
+        { id: "product-3", name: "Product 3" },
       ]);
     });
 
-    it("devuelve [] si searchResults o search es falsy", () => {
-      expect(getProductsFromSearchResults(undefined)).toEqual([]);
-      expect(getProductsFromSearchResults({} as any)).toEqual([]);
-      expect(getProductsFromSearchResults({ search: undefined } as any)).toEqual([]);
+    it("should handle empty search results", () => {
+      // Arrange
+      const searchResults: any = {
+        search: {
+          edges: [],
+        },
+      };
+
+      mockMapEdgesToItems.mockReturnValue([]);
+
+      // Act
+      const result = getProductsFromSearchResults(searchResults);
+
+      // Assert
+      expect(result).toEqual([]);
+    });
+
+    it("should handle mapEdgesToItems returning null", () => {
+        // Arrange
+        const searchResults: any = {
+            search: {
+            edges: [],
+            },
+        };
+
+        mockMapEdgesToItems.mockReturnValue(null);
+
+        // Act
+        const result = getProductsFromSearchResults(searchResults);
+
+        // Assert
+        expect(result).toBeUndefined();
+    });
+
+    it("should handle mapEdgesToItems returning undefined", () => {
+        // Arrange
+        const searchResults: any = {
+            search: {
+            edges: [],
+            },
+        };
+
+        mockMapEdgesToItems.mockReturnValue(undefined as any);
+
+        // Act
+        const result = getProductsFromSearchResults(searchResults);
+
+        // Assert
+        expect(result).toBeUndefined();
+    });
+
+    it("should filter out products with empty string id", () => {
+      // Arrange
+      const searchResults: any = {
+        search: {
+          edges: [
+            { node: { id: "product-1", name: "Product 1" } },
+            { node: { id: "", name: "Product 2" } },
+            { node: { id: "product-3", name: "Product 3" } },
+          ],
+        },
+      };
+
+      const mappedProducts = [
+        { id: "product-1", name: "Product 1" },
+        { id: "", name: "Product 2" },
+        { id: "product-3", name: "Product 3" },
+      ];
+
+      mockMapEdgesToItems.mockReturnValue(mappedProducts);
+
+      // Act
+      const result = getProductsFromSearchResults(searchResults);
+
+      // Assert
+      expect(result).toEqual([
+        { id: "product-1", name: "Product 1" },
+        { id: "product-3", name: "Product 3" },
+      ]);
+    });
+
+    it("should handle products with undefined id", () => {
+      // Arrange
+      const searchResults: any = {
+        search: {
+          edges: [
+            { node: { id: "product-1", name: "Product 1" } },
+            { node: { id: undefined, name: "Product 2" } },
+          ],
+        },
+      };
+
+      const mappedProducts = [
+        { id: "product-1", name: "Product 1" },
+        { id: undefined, name: "Product 2" },
+      ];
+
+      mockMapEdgesToItems.mockReturnValue(mappedProducts);
+
+      // Act
+      const result = getProductsFromSearchResults(searchResults);
+
+      // Assert
+      expect(result).toEqual([{ id: "product-1", name: "Product 1" }]);
+    });
+
+    it("should return single product with valid id", () => {
+      // Arrange
+      const searchResults: any = {
+        search: {
+          edges: [{ node: { id: "product-1", name: "Product 1" } }],
+        },
+      };
+
+      const mappedProducts = [{ id: "product-1", name: "Product 1" }];
+
+      mockMapEdgesToItems.mockReturnValue(mappedProducts);
+
+      // Act
+      const result = getProductsFromSearchResults(searchResults);
+
+      // Assert
+      expect(result).toEqual(mappedProducts);
     });
   });
 });
