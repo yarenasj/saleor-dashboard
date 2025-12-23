@@ -1,89 +1,141 @@
 import { URL_LIST } from "@data/url";
-import { AddressDialog } from "@dialogs/addressDialog";
-import { DeleteDialog } from "@dialogs/deleteDialog";
-import { IssueGiftCardDialog } from "@dialogs/issueGiftCardDialog";
-import { AddressForm } from "@forms/addressForm";
+import type { Page } from "@playwright/test";
 import { BasePage } from "@pages/basePage";
-import { Page } from "@playwright/test";
+import { DeleteDialog } from "./dialogs/deleteDialog";
 
 export class CustomersPage extends BasePage {
-  readonly addressForm: AddressForm;
-
+  readonly page: Page;
+  readonly createButton;
+  readonly emailInput;
+  readonly firstNameInput;
+  readonly lastNameInput;
+  readonly noteInput;
+  readonly saveButton;
+  readonly deleteButton;
+  readonly confirmDeleteButton;
+  readonly manageAddressesButton;
+  readonly addAddressButton;
   readonly deleteDialog: DeleteDialog;
 
-  readonly issueGiftCardDialog: IssueGiftCardDialog;
-
-  readonly addressDialog: AddressDialog;
-
-  constructor(
-    page: Page,
-    readonly createCustomerButton = page.getByTestId("create-customer"),
-    readonly customerFirstNameInput = page.getByTestId("customer-first-name").locator("input"),
-    readonly customerLastNameInput = page.getByTestId("customer-last-name").locator("input"),
-    readonly customerEmailInput = page.getByTestId("customer-email").locator("input"),
-    readonly customerNoteInput = page.getByTestId("customer-note").locator("textarea[name='note']"),
-    readonly saveButton = page.getByTestId("button-bar-confirm"),
-    readonly deleteButton = page.getByTestId("button-bar-delete"),
-    readonly issueNewGiftCardButton = page.getByTestId("issue-new-gift-card"),
-    readonly emailPageTitleText = page.getByTestId("user-email-title"),
-    readonly customerActiveCheckbox = page
-      .getByTestId("customer-active-checkbox")
-      .locator("button"),
-    readonly amountDropdown = page.locator('div[name="balanceCurrency"]'),
-    readonly customerList = page.locator('div[data-test-id="list"]'),
-  ) {
+  constructor(page: Page) {
     super(page);
-    this.addressForm = new AddressForm(page);
+    this.page = page;
+    this.createButton = page.getByTestId("create-customer");
+    this.emailInput = page.getByTestId("customer-email").locator("input");
+    this.firstNameInput = page.getByTestId("customer-first-name").locator("input");
+    this.lastNameInput = page.getByTestId("customer-last-name").locator("input");
+    this.noteInput = page.getByTestId("customer-note").locator("textarea[name='note']");
+    this.saveButton = page.getByTestId("button-bar-confirm");
+    this.deleteButton = page.getByTestId("button-bar-delete");
+    this.confirmDeleteButton = page.getByRole("button", { name: /Borrar/i });
+    this.manageAddressesButton = page.getByTestId("manage-addresses");
+    this.addAddressButton = page.getByTestId("add-address");
     this.deleteDialog = new DeleteDialog(page);
-    this.issueGiftCardDialog = new IssueGiftCardDialog(page);
-    this.addressDialog = new AddressDialog(page);
   }
 
-  async goToCustomersListView() {
+  // -------- Flujos principales --------
+  async gotoListView() {
     await this.page.goto(URL_LIST.customers);
-    await this.customerList.waitFor({ state: "visible" });
+    await this.waitForDatagridLoaderToDisappear();
   }
 
-  async searchForCustomer(customer: string) {
-    await this.searchInputListView.fill(customer);
+  async gotoCreateView() {
+    await this.gotoListView();
+    await this.createButton.click();
   }
 
-  async gotoCustomerDetailsPage(customerId: string) {
-    await this.page.goto(`${URL_LIST.customers}${customerId}`);
-    await this.customerFirstNameInput.waitFor({ state: "visible" });
+  async fillCustomerForm({ firstName, lastName, email, note }: { firstName: string, lastName: string, email: string, note?: string }) {
+    await this.firstNameInput.fill(firstName);
+    await this.lastNameInput.fill(lastName);
+    await this.emailInput.fill(email);
+    if (note) {
+      await this.noteInput.fill(note);
+    }
   }
 
-  async clickOnCreateCustomer() {
-    await this.createCustomerButton.click();
-  }
-
-  async fillFirstAndLastName(firstName: string, lastName: string) {
-    await this.customerFirstNameInput.fill(firstName, { timeout: 1000000 });
-    await this.customerLastNameInput.fill(lastName);
-  }
-
-  async fillEmail(email: string) {
-    await this.customerEmailInput.fill(email);
-  }
-
-  async fillNote(note: string) {
-    await this.customerNoteInput.fill(note);
-  }
-
-  async saveCustomer() {
+  async save() {
     await this.saveButton.click();
   }
 
-  async deleteCustomer() {
+  async assertCustomerInList(email: string) {
+    await this.assertRowExistsByText(email);
+  }
+
+  async assertCustomerNotInList(email: string) {
+    const indexes = await this.findRowIndexBasedOnText([email]);
+    if (indexes.length > 0) {
+      throw new Error(`Customer "${email}" still exists in the grid after delete.`);
+    }
+  }
+
+  async clickCustomerRowByEmail(email: string) {
+    await this.clickListRowBasedOnContainingText(email);
+  }
+
+  async deleteCustomerFromDetailsPage() {
     await this.deleteButton.click();
+    await this.deleteDialog.clickDeleteButton();
+    await this.expectSuccessBanner();
   }
 
-  async clickIssueNewGiftCard() {
-    await this.issueNewGiftCardButton.waitFor({ state: "visible" });
-    await this.issueNewGiftCardButton.click();
+  async bulkDeleteCustomersByEmails(emails: string[]) {
+    await this.checkListRowsBasedOnContainingText(emails);
+    await this.clickBulkDeleteGridRowsButton();
+    await this.deleteDialog.clickDeleteButton();
   }
 
-  async clickCustomerActiveCheckbox() {
-    await this.customerActiveCheckbox.click();
+  async gotoAddressesTab() {
+    await this.manageAddressesButton.click();
+  }
+
+  async clickAddAddress() {
+    await this.addAddressButton.click();
+  }
+
+  async fillAddressForm({
+    street = "Main St",
+    city = "Test City",
+    country = "Afghanistan",
+    postal = "12345",
+    // Puedes agregar más fields según tu formulario
+  }: {
+    street?: string;
+    city?: string;
+    country?: string;
+    postal?: string;
+  }) {
+    await this.page.getByLabel(/Street Address 1/i).fill(street);
+    await this.page.getByLabel(/^City/i).fill(city);
+    await this.page.getByLabel(/Postal Code/i).fill(postal);
+    await this.page.getByLabel(/^Country/i).click();
+    await this.page.getByRole("option", { name: country }).click();
+    // Completa más si necesitas
+  }
+
+  async saveAddress() {
+    await this.page.getByTestId("submit").click();
+  }
+
+  async assertAddressInList(field: string) {
+    await this.page.getByTestId("address-card").getByText(field, { exact: false }).waitFor();
+  }
+
+  async clickEditAddressByField(field: string) {
+    const card = this.page.getByTestId("address-card").filter({ hasText: field }).first();
+    await card.getByTestId("edit-address").click();
+  }
+
+  async clickDeleteAddressByField(field: string) {
+    const card = this.page.getByTestId("address-card").filter({ hasText: field }).first();
+    await card.getByTestId("delete-address").click();
+  }
+
+  async setAsDefaultShippingByField(field: string) {
+    const card = this.page.getByTestId("address-card").filter({ hasText: field }).first();
+    await card.getByTestId("set-default-shipping-address").click();
+  }
+
+  async confirmAddressDialog() {
+    await this.page.getByTestId("submit").click();
   }
 }

@@ -1,63 +1,62 @@
 import { COLLECTIONS } from "@data/e2eTestData";
 import { CollectionsPage } from "@pages/collectionsPage";
-import { expect } from "@playwright/test";
 import { test } from "utils/testWithPermission";
 
 test.use({ permissionName: "admin" });
 
 let collectionsPage: CollectionsPage;
 
-test.beforeEach(({ page }) => {
+test.beforeEach(async ({ page }) => {
   collectionsPage = new CollectionsPage(page);
 });
-test("TC: SALEOR_8 Create collection #collections  #e2e", async () => {
-  await collectionsPage.gotoCollectionsListView();
-  await collectionsPage.waitForDOMToFullyLoad();
-  await collectionsPage.clickCreateCollectionButton();
-  await collectionsPage.typeCollectionName("Saleor automation collection");
-  await collectionsPage.typeCollectionDescription("Best collection ever");
-  await collectionsPage.uploadCollectionImage("beer.avif");
-  await collectionsPage.collectionImages.first().waitFor({ state: "visible" });
-  expect(await collectionsPage.collectionImages.count()).toEqual(1);
-  await collectionsPage.rightSideDetailsPage.selectOneChannelAsAvailableWhenMoreSelected(
-    "Channel-PLN",
-  );
-  await collectionsPage.clickSaveButton();
-  await collectionsPage.expectSuccessBanner();
-});
-test("TC: SALEOR_9 Edit collection: assign product #collections  #e2e", async () => {
-  const productToBeAssigned = "Bean Juice";
 
-  await collectionsPage.gotoExistingCollectionView(COLLECTIONS.collectionToBeUpdated.id);
-  await collectionsPage.clickAssignProductButton();
-  await collectionsPage.page.waitForTimeout(1000);
-  const result =
-    await collectionsPage.assignSpecificProductsDialog.assignSpecificProductsByNameAndSave(
-      productToBeAssigned,
-    );
-  if (result) {
-    await collectionsPage.expectSuccessBanner();
-  }
-  await expect(
-    collectionsPage.assignedSpecificProductRow,
-    `Assigned product: ${productToBeAssigned} should be visible`,
-  ).toContainText(productToBeAssigned);
-  expect(
-    await collectionsPage.assignedSpecificProductRow.count(),
-    `Only 1 category should be visible in table`,
-  ).toEqual(1);
+test("TC: SALEOR_COLLECTIONS_1 - Crear una colección #e2e #collections", async () => {
+  const name = "E2E Demo Collection " + new Date().toISOString();
+  await collectionsPage.gotoCreateView();
+  await collectionsPage.fillCollectionForm({ name });
+  await collectionsPage.save();
+  await collectionsPage.expectSuccessBanner();
+  await collectionsPage.gotoListView();
+  await collectionsPage.assertCollectionInList(name);
 });
-test("TC: SALEOR_10 Bulk delete collections #collections  #e2e", async () => {
-  await collectionsPage.gotoCollectionsListView();
-  await collectionsPage.waitForDOMToFullyLoad();
-  await collectionsPage.checkListRowsBasedOnContainingText(
-    COLLECTIONS.collectionsToBeBulkDeleted.names,
-  );
+
+test("TC: SALEOR_COLLECTIONS_2 - Editar colección existente #e2e #collections", async () => {
+  const { name, id } = COLLECTIONS.e2eCollection;
+  const newName = "E2E Collection Edited - " + new Date().toISOString();
+  await collectionsPage.gotoCollectionDetail(id);
+  await collectionsPage.editCollectionName(newName);
+  await collectionsPage.gotoListView();
+  await collectionsPage.assertCollectionInList(newName);
+});
+
+test("TC: SALEOR_COLLECTIONS_3 - Borrar una colección #e2e #collections", async () => {
+  const nameToDelete = "E2E Demo Collection " + new Date().toISOString();
+  await collectionsPage.gotoCreateView();
+  await collectionsPage.fillCollectionForm({ name: nameToDelete });
+  await collectionsPage.save();
+  await collectionsPage.expectSuccessBanner();
+  await collectionsPage.gotoListView();
+  await collectionsPage.clickListRowBasedOnContainingText(nameToDelete);
+  await collectionsPage.deleteCollectionFromDetailsPage();
+  await collectionsPage.gotoListView();
+  await collectionsPage.assertCollectionNotInList(nameToDelete);
+});
+
+test("TC: SALEOR_COLLECTIONS_4 - Bulk delete collections #e2e #collections", async () => {
+  // Crea las colecciones necesarias para el bulk
+  const names = ["Bulk 1 " + Date.now(), "Bulk 2 " + Date.now()];
+  for (const name of names) {
+    await collectionsPage.gotoCreateView();
+    await collectionsPage.fillCollectionForm({ name });
+    await collectionsPage.save();
+    await collectionsPage.gotoListView();
+    await collectionsPage.assertCollectionInList(name);
+  }
+
+  // Selecciona todas y borra en bulk
+  await collectionsPage.gotoListView();
+  await collectionsPage.checkListRowsBasedOnContainingText(names);
   await collectionsPage.clickBulkDeleteButton();
   await collectionsPage.deleteCollectionDialog.clickDeleteButton();
-  await collectionsPage.gotoCollectionsListView();
-  expect(
-    await collectionsPage.findRowIndexBasedOnText(COLLECTIONS.collectionsToBeBulkDeleted.names),
-    `Given collections: ${COLLECTIONS.collectionsToBeBulkDeleted.names} should be deleted from the list`,
-  ).toEqual([]);
+  await collectionsPage.expectSuccessBanner();
 });

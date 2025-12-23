@@ -142,6 +142,7 @@ const OrderDetailsPage = (props: OrderDetailsPageProps) => {
   const selectCardMenuItems = filteredConditionalItems([
     {
       item: {
+        testId: "cancel-order",
         label: intl.formatMessage(messages.cancelOrder),
         onSelect: onOrderCancel,
       },

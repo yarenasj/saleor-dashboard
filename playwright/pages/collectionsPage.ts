@@ -1,91 +1,86 @@
 import { URL_LIST } from "@data/url";
-import { AssignSpecificProductsDialog } from "@dialogs/assignSpecificProductsDialog";
-import { RightSideDetailsPage } from "@pageElements/rightSideDetailsSection";
+import type { Page, Locator } from "@playwright/test";
 import { BasePage } from "@pages/basePage";
-import type { Page } from "@playwright/test";
-import path from "path";
-
 import { DeleteDialog } from "./dialogs/deleteDialog";
 
 export class CollectionsPage extends BasePage {
   readonly page: Page;
-
-  readonly rightSideDetailsPage: RightSideDetailsPage;
-
-  readonly assignSpecificProductsDialog: AssignSpecificProductsDialog;
-
+  readonly collectionsRows: Locator;
+  readonly createButton: Locator;
+  readonly nameInput: Locator;
+  readonly saveButton: Locator;
+  readonly confirmDeleteButton: Locator;
+  readonly datagridLoader: Locator;
+  readonly detailDeleteButton: Locator;
+  readonly bulkDeleteButton: Locator;
   readonly deleteCollectionDialog: DeleteDialog;
 
-  constructor(
-    page: Page,
-    readonly createCollectionButton = page.getByTestId("create-collection"),
-    readonly saveButton = page.getByTestId("button-bar-confirm"),
-    readonly bulkDeleteButton = page.getByTestId("bulk-delete-button"),
-    readonly assignedSpecificProductRow = page.getByTestId("assign-product-table-row"),
-    readonly assignProductButton = page.getByTestId("add-product"),
-    readonly collectionImages = page.getByTestId("product-image"),
-    readonly uploadImageButton = page.getByTestId("upload-image-button"),
-    readonly collectionNameInput = page.getByTestId("collection-name-input"),
-    readonly collectionDescriptionEditor = page.getByTestId("rich-text-editor-description"),
-    readonly descriptionLoader = page.locator(".codex-editor__loader"),
-  ) {
+  constructor(page: Page) {
     super(page);
     this.page = page;
-    this.rightSideDetailsPage = new RightSideDetailsPage(page);
+    this.createButton = page.getByTestId("create-collection");
+    this.collectionsRows = page.getByRole("row", { name: /collection/i }).or(page.getByTestId("collection-row")); // fallback
+    this.nameInput = page.getByTestId("collection-name-input");
+    this.saveButton = page.getByTestId("button-bar-confirm");
+    this.confirmDeleteButton = page.getByRole("button", { name: /Borrar/i });
+    this.datagridLoader = page.locator('[data-testid="data-grid-loader"]');
+    this.detailDeleteButton = this.page.getByTestId("button-bar-delete");
+    this.bulkDeleteButton = page.getByTestId("bulk-delete-button");
     this.deleteCollectionDialog = new DeleteDialog(page);
-    this.assignSpecificProductsDialog = new AssignSpecificProductsDialog(page);
   }
 
-  async clickCreateCollectionButton() {
-    await this.createCollectionButton.click();
+  async gotoListView() {
+    await this.page.goto(URL_LIST.collections);
+    await this.waitForDatagridLoaderToDisappear();
+  }
+
+  async gotoCreateView() {
+    await this.gotoListView();
+    await this.createButton.click();
+  }
+
+  async gotoCollectionDetail(id: string) {
+    await this.page.goto(`${URL_LIST.collections}${id}`);
+    await this.waitForDatagridLoaderToDisappear();
+  }
+
+  async fillCollectionForm(params: { name: string; description?: string }) {
+    await this.nameInput.fill(params.name);
+    // Rellenar el rich-text si quieres (aquí podemos agregar si es necesario)
+    // await this.page.getByLabel("Description").locator(".ProseMirror").fill(params.description ?? "");
+  }
+
+  async save() {
+    await this.saveButton.click();
+  }
+
+  async assertCollectionInList(name: string) {
+    await this.assertRowExistsByText(name);
+  }
+
+  /**
+   * Assert that a collection is NOT present in the main datagrid by name.
+   */
+  async assertCollectionNotInList(name: string) {
+    const indexes = await this.findRowIndexBasedOnText([name]);
+    if (indexes.length > 0) {
+      throw new Error(`Row with name "${name}" still present in grid table!`);
+    }
+  }
+
+  async editCollectionName(newName: string) {
+    await this.nameInput.fill(newName);
+    await this.save();
+    await this.expectSuccessBanner();
+  }
+
+  async deleteCollectionFromDetailsPage() {
+    await this.detailDeleteButton.click();
+    await this.confirmDeleteButton.click();
+    await this.expectSuccessBanner();
   }
 
   async clickBulkDeleteButton() {
     await this.bulkDeleteButton.click();
-  }
-
-  async clickAssignProductButton() {
-    await this.assignProductButton.click();
-  }
-
-  async clickSaveButton() {
-    await this.saveButton.click();
-  }
-
-  async clickUploadImageButton() {
-    await this.uploadImageButton.click();
-  }
-
-  async gotoCollectionsListView() {
-    await this.page.goto(URL_LIST.collections);
-  }
-
-  async gotoExistingCollectionView(collectionId: string) {
-    const collectionUrl = URL_LIST.collections + collectionId;
-
-    await console.log("Navigating to existing collection url: " + collectionUrl);
-    await this.page.goto(collectionUrl);
-  }
-
-  async typeCollectionName(collectionName: string) {
-    await this.collectionNameInput.fill(collectionName);
-  }
-
-  async typeCollectionDescription(collectionDescription: string) {
-    await this.descriptionLoader.waitFor({ state: "hidden" });
-    await this.collectionDescriptionEditor
-      .locator('[contenteditable="true"]')
-      .fill(collectionDescription);
-  }
-
-  async uploadCollectionImage(fileName: string) {
-    const fileChooserPromise = this.page.waitForEvent("filechooser");
-
-    await this.clickUploadImageButton();
-
-    const fileChooser = await fileChooserPromise;
-
-    await fileChooser.setFiles(path.join("playwright/data/images/", fileName));
-    await this.page.waitForLoadState("domcontentloaded");
   }
 }

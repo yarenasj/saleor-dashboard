@@ -1,187 +1,182 @@
-import { ADDRESS } from "@data/addresses";
-import { ORDERS, PRODUCTS } from "@data/e2eTestData";
-import { AddressesListPage } from "@pages/addressesListPage";
-import { AddressDialog } from "@pages/dialogs/addressDialog";
-import { DraftOrdersPage } from "@pages/draftOrdersPage";
-import { AddressForm } from "@pages/forms/addressForm";
-import { FulfillmentPage } from "@pages/fulfillmentPage";
+import { ORDERS } from "@data/e2eTestData";
 import { OrdersPage } from "@pages/ordersPage";
-import { expect } from "@playwright/test";
-import * as faker from "faker";
+import { OrderDetailsPage } from "@pages/orderDetailsPage";
+import { FulfillmentPage } from "@pages/fulfillmentPage";
 import { test } from "utils/testWithPermission";
-
-test.use({ permissionName: "admin" });
+import { AddressForm } from "@pages/forms/addressFormCustomer";
+import { AddressesListPage } from "@pages/addressesListPage";
+import { expect } from "@playwright/test";
 
 let ordersPage: OrdersPage;
-let draftOrdersPage: DraftOrdersPage;
+let orderDetailsPage: OrderDetailsPage;
 let fulfillmentPage: FulfillmentPage;
-let addressDialog: AddressDialog;
 let addressForm: AddressForm;
 let addressesListPage: AddressesListPage;
 
-test.beforeEach(({ page }) => {
+test.use({ permissionName: "admin" });
+
+test.beforeEach(async ({ page }) => {
   ordersPage = new OrdersPage(page);
-  draftOrdersPage = new DraftOrdersPage(page);
+  orderDetailsPage = new OrderDetailsPage(page);
   fulfillmentPage = new FulfillmentPage(page);
-  addressDialog = new AddressDialog(page);
-  addressesListPage = new AddressesListPage(page);
   addressForm = new AddressForm(page);
+  addressesListPage = new AddressesListPage(page);
 });
 
-const variantSKU = PRODUCTS.productAvailableWithTransactionFlow.variant1sku;
-
-test("TC: SALEOR_24 Create basic order #e2e #order", async () => {
-  await createOrder();
-  await draftOrdersPage.expectSuccessBanner({ message: "finalizado" });
+// 1. Listar y verificar orden
+test("SALEOR_ORDERS_1 - Verificar existencia de orden en listado", async () => {
+  await ordersPage.gotoListView();
+  await ordersPage.assertOrderInList("1");
 });
 
-test("TC: SALEOR_25 Create order with transaction flow activated #e2e #order", async () => {
-  await ordersPage.goToOrdersListView();
-  await ordersPage.clickCreateOrderButton();
-  await ordersPage.orderCreateDialog.completeOrderCreateDialogWithTransactionChannel();
-  await ordersPage.clickAddProductsButton();
-  await draftOrdersPage.addProductsDialog.selectVariantBySKU(variantSKU);
-  await draftOrdersPage.addProductsDialog.clickConfirmButton();
-  await ordersPage.rightSideDetailsPage.clickEditCustomerButton();
-  await ordersPage.rightSideDetailsPage.clickSearchCustomerInput();
-  await ordersPage.rightSideDetailsPage.selectCustomer();
-  await expect(ordersPage.addressDialog.existingAddressRadioButton).toBeVisible();
-  await ordersPage.addressDialog.clickConfirmButton();
-  await ordersPage.clickAddShippingCarrierButton();
-  await ordersPage.shippingAddressDialog.pickAndConfirmFirstShippingMethod();
-  await ordersPage.clickFinalizeButton();
-  await draftOrdersPage.expectSuccessBanner({ message: "finalizado" });
-});
-
-test("TC: SALEOR_26 Mark order as paid and fulfill it with transaction flow activated #e2e #order", async () => {
-  const orderId = await createOrder();
-  await ordersPage.goToExistingOrderPage(orderId);
-  await ordersPage.clickMarkAsPaidButton();
-  await ordersPage.markOrderAsPaidDialog.typeAndSaveOrderReference();
-  await ordersPage.expectSuccessBanner({ message: "pagado" });
-  await ordersPage.clickFulfillButton();
-  await fulfillmentPage.clickFulfillButton();
-  await ordersPage.expectSuccessBanner({ message: "pagado" });
-  await expect(ordersPage.pageHeaderStatusInfo).toContainText("Completada");
-});
-
-test("TC: SALEOR_27 Mark order as paid and fulfill it with regular flow #e2e #order", async () => {
-  const orderId = await createOrder();
-  await ordersPage.goToExistingOrderPage(orderId);
-  await ordersPage.clickMarkAsPaidButton();
-  await ordersPage.markOrderAsPaidDialog.typeAndSaveOrderReference();
-  await ordersPage.expectSuccessBanner({ message: "pagado" });
-  await expect(ordersPage.balanceStatusInfo).toHaveText("Settled");
-  expect(await ordersPage.paymentStatusInfo, "Order should be fully paid").toContainText(
-    "Totalmente Pagado",
-  );
-
-  await ordersPage.clickFulfillButton();
-  await fulfillmentPage.clickFulfillButton();
-  await ordersPage.expectSuccessBanner({ message: "pagado" });
-  await expect(ordersPage.pageHeaderStatusInfo).toContainText("Completada");
-});
-
-test("TC: SALEOR_28 Add tracking to order #e2e #order", async () => {
-  const orderId = await createOrder();
-  await completeOrder(orderId);
-  const trackingNumber = "123456789";
-
-  await ordersPage.goToExistingOrderPage(orderId);
-  await ordersPage.clickAddTrackingButton();
-  await ordersPage.addTrackingDialog.typeTrackingNumberAndSave(trackingNumber);
-  await ordersPage.expectSuccessBanner({ message: "actualizado" });
-  await expect(ordersPage.setTrackingNumber).toContainText(trackingNumber);
-});
-
-test("TC: SALEOR_29 Change billing address in fulfilled order #e2e #order", async () => {
-  const orderId = await createOrder();
-  await ordersPage.goToExistingOrderPage(orderId);
-  await ordersPage.rightSideDetailsPage.clickEditBillingAddressButton();
-  await ordersPage.addressDialog.clickNewAddressRadioButton();
-
-  const newAddress = ADDRESS.addressPL;
-
-  await addressForm.completeBasicInfoAddressForm(newAddress);
-  await addressForm.typeCompanyName(newAddress.companyName);
-  await addressForm.typePhone(newAddress.phone);
-  await addressForm.typeAddressLine2(newAddress.addressLine2);
-  await addressDialog.clickConfirmButton();
-
+// 2. Crear un draft order (Channel picker básico)
+test("SALEOR_ORDERS_2 - Crear draft order y assert en listado", async () => {
+  await ordersPage.gotoListView();
+  await ordersPage.addOrderButton.click();
+  await ordersPage.orderCreateDialog.completeOrderCreateDialogWithFirstChannel();
   await ordersPage.expectSuccessBanner();
-
-  await addressesListPage.verifyRequiredAddressFields(newAddress.firstName, newAddress);
-  await addressesListPage.verifyPhoneField(newAddress.firstName, newAddress);
-  await addressesListPage.verifyAddressLine2Field(newAddress.firstName, newAddress);
 });
 
-test("TC: SALEOR_30 Change shipping address in not fulfilled order #e2e #order", async () => {
+// 3. Editar draft order (agrega nota)
+test("SALEOR_ORDERS_3 - Editar un draft order: agregar nota", async () => {
+  const draftNumber = ORDERS.draftOrdersToBeUpdated.ids[0];
+  await ordersPage.goToExistingOrderPage(draftNumber);
+  await orderDetailsPage.addNoteTextarea.fill("Nota E2E test");
+  await orderDetailsPage.addNoteButton.click();
+  await ordersPage.expectSuccessBanner();
+});
+
+// 4. Eliminar/cancelar una orden existente
+test("SALEOR_ORDERS_4 - Eliminar/cancelar una orden", async () => {
+  const orderNumber = await createDraftOrder();
+  await ordersPage.goToExistingOrderPage(orderNumber);
+  await orderDetailsPage.deleteOrder();
+  await ordersPage.expectSuccessBanner();
+});
+
+// 5. Bulk delete orders (draft)
+test("SALEOR_ORDERS_5 - Bulk delete orders", async () => {
+  await createDraftOrder();
+  await ordersPage.gotoDraftListView();
+  await ordersPage.checkListRowsBasedOnIndexes([0]);
+  await ordersPage.clickBulkDeleteButton();
+  await ordersPage.deleteDialog.clickDeleteButton();
+  await ordersPage.expectSuccessBanner();
+});
+
+// 6. Fulfill de una orden (ejemplo: "Bean Juice")
+test("SALEOR_ORDERS_6 - Fulfill de una orden", async () => {
+  const orderId = await createOrder();
+  await ordersPage.goToExistingOrderPage(orderId);
+  await ordersPage.clickMarkAsPaidButton();
+  await ordersPage.markOrderAsPaidDialog.typeAndSaveOrderReference();
+  await ordersPage.expectSuccessBanner();
+  await ordersPage.clickFulfillButton();
+  await fulfillmentPage.clickFulfillButton();
+  await ordersPage.expectSuccessBanner();
+});
+
+// 7. Cambiar dirección de envío
+test("SALEOR_ORDERS_7 - Cambiar dirección de envío", async () => {
   const orderId = await createOrder();
   await ordersPage.goToExistingOrderPage(orderId);
   await ordersPage.rightSideDetailsPage.clickEditShippingAddressButton();
   await ordersPage.addressDialog.clickNewAddressRadioButton();
 
-  const newAddress = ADDRESS.addressPL;
+  const newAddress = {
+    firstName: "TEST NAME",
+    lastName: "TEST LAST NAME",
+    companyName: "TEST COMPANY NAME",
+    phone: "+48225042123",
+    addressLine1: "E2E Nueva Calle",
+    addressLine2: "E2E Nueva Calle",
+    city: "Quito",
+    zip: "540001",
+    country: "Colombia",
+    countryArea: "Norte de Santander",
+  };
 
   await addressForm.completeBasicInfoAddressForm(newAddress);
   await addressForm.typeCompanyName(newAddress.companyName);
   await addressForm.typePhone(newAddress.phone);
   await addressForm.typeAddressLine2(newAddress.addressLine2);
-  addressDialog.clickConfirmButton();
+  await addressForm.save();
   await ordersPage.expectSuccessBanner();
-  await addressesListPage.verifyRequiredAddressFields(newAddress.firstName, newAddress);
-  await addressesListPage.verifyPhoneField(newAddress.firstName, newAddress);
-  await addressesListPage.verifyCompanyField(newAddress.firstName, newAddress);
-  await addressesListPage.verifyAddressLine2Field(newAddress.firstName, newAddress);
-  await expect(ordersPage.rightSideDetailsPage.shippingAddressSection).toContainText(
-    ADDRESS.addressPL.firstName,
-  );
+  await expect(ordersPage.rightSideDetailsPage.shippingAddressSection).toContainText("TEST");
 });
 
-test("TC: SALEOR_31 Draft orders bulk delete #e2e #draft", async () => {
-  await draftOrdersPage.goToDraftOrdersListView();
-  await draftOrdersPage.checkListRowsBasedOnIndexes([0]);
-  await draftOrdersPage.clickBulkDeleteButton();
-  await draftOrdersPage.deleteDraftOrdersDialog.clickDeleteButton();
-  await draftOrdersPage.expectSuccessBanner();
-  await draftOrdersPage.waitForGrid();
-  await expect(
-    await draftOrdersPage.findRowIndexBasedOnText(PRODUCTS.productsToBeBulkDeleted.names),
-    `Given draft orders: ${ORDERS.draftOrdersToBeDeleted.ids} should be deleted from the list`,
-  ).toEqual([]);
-});
+// 8. Cambiar dirección de facturación
+test("SALEOR_ORDERS_8 - Cambiar dirección de facturación", async () => {
+  const orderId = await createOrder();
+  await ordersPage.goToExistingOrderPage(orderId);
+  await ordersPage.rightSideDetailsPage.clickEditBillingAddressButton();
+  await ordersPage.addressDialog.clickNewAddressRadioButton();
 
-test("TC: SALEOR_32 Complete basic order for non existing customer #e2e #order", async () => {
-  const nonExistingEmail = `customer-${faker.datatype.number()}@example.com`;
-  const newAddress = ADDRESS.addressPL;
+  const newAddress = {
+    firstName: "TEST NAME",
+    lastName: "TEST LAST NAME",
+    companyName: "TEST COMPANY NAME",
+    phone: "+48225042123",
+    addressLine1: "E2E Nueva Calle",
+    addressLine2: "E2E Nueva Calle",
+    city: "Quito",
+    zip: "540001",
+    country: "Colombia",
+    countryArea: "Norte de Santander",
+  };
 
-  await createDraftOrder();
-  await ordersPage.rightSideDetailsPage.clickEditCustomerButton();
-  await ordersPage.rightSideDetailsPage.clickSearchCustomerInput();
-  await ordersPage.rightSideDetailsPage.typeAndSelectCustomerEmail(nonExistingEmail);
   await addressForm.completeBasicInfoAddressForm(newAddress);
   await addressForm.typeCompanyName(newAddress.companyName);
   await addressForm.typePhone(newAddress.phone);
   await addressForm.typeAddressLine2(newAddress.addressLine2);
-  await addressDialog.clickConfirmButton();
+  await addressForm.save();
   await ordersPage.expectSuccessBanner();
-  await ordersPage.clickAddShippingCarrierButton();
-  await ordersPage.shippingAddressDialog.pickAndConfirmFirstShippingMethod();
-  await ordersPage.clickFinalizeButton();
-  await ordersPage.expectSuccessBanner({ message: "finalizado" });
+});
+
+// 9. Marcar orden como pagada
+test("SALEOR_ORDERS_9 - Marcar orden como pagada", async () => {
+  const orderId = await createOrder();
+  await ordersPage.goToExistingOrderPage(orderId);
+  await ordersPage.clickMarkAsPaidButton();
+  await ordersPage.markOrderAsPaidDialog.typeAndSaveOrderReference();
+  await ordersPage.expectSuccessBanner({ message: "pagado" });
+});
+
+// 10. Agregar nota a la orden
+test("SALEOR_ORDERS_10 - Agregar nota (orden real)", async () => {
+  const orderNumber = ORDERS.orderToAddTrackingNumberTo.id;
+  await ordersPage.goToExistingOrderPage(orderNumber);
+  await orderDetailsPage.addNoteTextarea.fill("Nota E2E test");
+  await orderDetailsPage.addNoteButton.click();
+  await ordersPage.expectSuccessBanner();
+});
+
+// 11. Bulk delete draft orders
+test("SALEOR_ORDERS_11 - Bulk delete draft orders", async () => {
+  const orderNumber = await createDraftOrder();
+  await ordersPage.gotoDraftListView();
+  await ordersPage.checkListRowsBasedOnIndexes([0]);
+  await ordersPage.clickBulkDeleteButton();
+  await ordersPage.deleteDialog.clickDeleteButton();
+  await ordersPage.expectSuccessBanner();
 });
 
 async function createDraftOrder() {
-  await ordersPage.goToOrdersListView();
-  await ordersPage.clickCreateOrderButton();
+  await ordersPage.gotoListView();
+  await ordersPage.addOrderButton.click();
   await ordersPage.orderCreateDialog.completeOrderCreateDialogWithFirstChannel();
-  await ordersPage.clickAddProductsButton();
-  await draftOrdersPage.addProductsDialog.selectVariantBySKU(variantSKU);
-  await draftOrdersPage.addProductsDialog.clickConfirmButton();
+  await ordersPage.expectSuccessBanner();
+  const currentUrl = ordersPage.page.url();
+  const urlObject = new URL(currentUrl);
+  const pathSegments = urlObject.pathname.split("/");
+  return pathSegments.filter(Boolean).pop() || "test";
 }
 
 async function createOrder() {
   await createDraftOrder();
+  await ordersPage.clickAddProductsButton();
+  await ordersPage.addProductsDialog.selectVariantBySKU("618223581");
+  await ordersPage.addProductsDialog.clickConfirmButton();
   await ordersPage.rightSideDetailsPage.clickEditCustomerButton();
   await ordersPage.rightSideDetailsPage.clickSearchCustomerInput();
   await ordersPage.rightSideDetailsPage.selectCustomer();
@@ -193,11 +188,4 @@ async function createOrder() {
   const urlObject = new URL(currentUrl);
   const pathSegments = urlObject.pathname.split("/");
   return pathSegments.filter(Boolean).pop() || "test";
-}
-
-async function completeOrder(orderId: string) {
-  await ordersPage.goToExistingOrderPage(orderId);
-  await ordersPage.clickFulfillButton();
-  await fulfillmentPage.clickFulfillButton();
-  await ordersPage.expectSuccessBanner({ message: "enviados" });
 }

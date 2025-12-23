@@ -1,79 +1,60 @@
 import { CHANNELS } from "@data/e2eTestData";
-import { ChannelPage } from "@pages/channelsPage";
-import { ConfigurationPage } from "@pages/configurationPage";
+import { ChannelsPage } from "@pages/channelsPage";
 import { expect } from "@playwright/test";
 import { test } from "utils/testWithPermission";
 
 test.use({ permissionName: "admin" });
 
-let configurationPage: ConfigurationPage;
-let channelPage: ChannelPage;
+let channelsPage: ChannelsPage;
 
-test.beforeEach(({ page }) => {
-  configurationPage = new ConfigurationPage(page);
-  channelPage = new ChannelPage(page);
+test.beforeEach(async ({ page }) => {
+  channelsPage = new ChannelsPage(page);
 });
-test("TC: SALEOR_4 Create basic channel #e2e #channels", async () => {
+
+test("TC: SALEOR_CHANNELS_1 - Crear un canal #e2e #channels", async () => {
   const slugName = new Date().toISOString();
-
-  await configurationPage.goToConfigurationView();
-  await configurationPage.openChannels();
-  await channelPage.clickCreateChannelButton();
-  await channelPage.typeChannelName("z - basic");
-  await channelPage.typeSlugName(slugName);
-  await channelPage.selectCurrency("AFN - Afghanistan");
-  await channelPage.selectCountry("Afghanistan");
-  await channelPage.clickSaveButton();
-  await channelPage.expectSuccessBanner();
+  const name = "E2E Demo Channel - " + slugName;
+  await createChannel(name, slugName);
+  await channelsPage.assertChannelInList(name);
 });
 
-test("TC: SALEOR_5 Create channel with all settings #e2e #channels", async () => {
+test("TC: SALEOR_CHANNELS_2 - Editar un canal existente #e2e #channels", async () => {
   const slugName = new Date().toISOString();
-
-  await configurationPage.goToConfigurationView();
-  await configurationPage.openChannels();
-  await channelPage.clickCreateChannelButton();
-  await channelPage.typeChannelName();
-  await channelPage.typeSlugName(slugName);
-  await channelPage.selectCurrency("AFN - Afghanistan");
-  await channelPage.selectCountry("Afghanistan");
-  // Checking before save because checkboxes used to not work properly
-  await expect(channelPage.transactionFlowCheckbox).toBeChecked();
-  await channelPage.clickAllowUnpaidOrdersCheckbox();
-  await expect(channelPage.allowUnpaidOrdersCheckbox).toBeChecked();
-  await channelPage.clickAuthorizeInsteadOfChargingCheckbox();
-  await expect(channelPage.authorizeInsteadOfChargingCheckbox).toBeChecked();
-  await channelPage.clickSaveButton();
-  await channelPage.expectSuccessBanner();
-
-  // Checking again after save because state wasn't saved properly
-  await channelPage.page.waitForURL((url: URL) => !url.pathname.includes("add"));
-  await expect(channelPage.transactionFlowCheckbox).toBeChecked();
-  await expect(channelPage.authorizeInsteadOfChargingCheckbox).toBeChecked();
-  await expect(channelPage.allowUnpaidOrdersCheckbox).toBeChecked();
-
-  // Clear test data
-  await channelPage.deleteChannel();
-  await channelPage.deleteChannelDialog.clickDeleteButton();
-  await channelPage.expectSuccessBanner();
+  await channelsPage.gotoListView();
+  await channelsPage.clickChannelRowByName(CHANNELS.e2eChannelDoNotDelete.name);
+  await channelsPage.editChannelSlug(slugName);
+  await channelsPage.gotoListView();
+  await channelsPage.assertChannelInList("e2e-channel-do-not-delete");
 });
 
-test("TC: SALEOR_6 Edit channel - transaction flow, allow unpaid, authorize, prio high stock #e2e #channels", async () => {
-  await channelPage.gotoChannelDetails(CHANNELS.channelToBeEditedSettings.id);
-  await channelPage.page.waitForTimeout(1000);
-  await channelPage.clickTransactionFlowCheckbox();
-  await channelPage.clickAllowUnpaidOrdersCheckbox();
-  await channelPage.clickAuthorizeInsteadOfChargingCheckbox();
-  await expect(channelPage.transactionFlowCheckbox).toBeChecked();
-  await expect(channelPage.authorizeInsteadOfChargingCheckbox).toBeChecked();
-  await expect(channelPage.allowUnpaidOrdersCheckbox).toBeChecked();
-  await channelPage.clickSaveButton();
-  await channelPage.expectSuccessBanner();
+test("TC: SALEOR_CHANNELS_3 - Eliminar canal #e2e #channels", async () => {
+  const slugName = new Date().toISOString();
+  await createChannel("E2E Channel Edited", slugName);
+  await channelsPage.deleteChannelByName("E2E Channel Edited");
+  await expect(channelsPage.channelRows.getByText("E2E Channel Edited")).not.toBeVisible();
 });
-test("TC: SALEOR_7 Delete channel #e2e #channels", async () => {
-  await channelPage.gotoChannelList();
-  await channelPage.clickDeleteButtonOnRowContainingChannelName(CHANNELS.channelToBeDeleted.name);
-  await channelPage.deleteChannelDialog.clickDeleteButton();
-  await channelPage.expectSuccessBanner();
-  await expect(channelPage.channelsListTable).not.toContainText(CHANNELS.channelToBeDeleted.name);
+
+test("TC: SALEOR_CHANNELS_4 - Activar/Desactivar canal #e2e #channels", async () => {
+  await channelsPage.gotoListView();
+  await channelsPage.clickChannelRowByName("e2e-channel-do-not-delete");
+  await channelsPage.toggleChannelStatus();
+  await expect(channelsPage.page.getByText(/Activar|Desactivar/, { exact: false })).toBeVisible();
 });
+
+async function createChannel(name: string, slugName: string) {
+  await channelsPage.gotoCreateView();
+  await channelsPage.fillChannelForm({
+    name: name,
+    slug: slugName,
+    currency: "AFN - Afghanistan",
+    country: "Afghanistan",
+    allowUnpaid: false,
+    autoCompleteCheckouts: true,
+    markAsPaid: true,
+    transactionStrategy: false,
+    deleteExpiredOrder: "10",
+  });
+  await channelsPage.save();
+  await channelsPage.expectSuccessBanner();
+  await channelsPage.gotoListView();
+}

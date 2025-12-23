@@ -1,23 +1,16 @@
-import { AddressFieldsType } from "@data/addresses";
-import { expect, Page } from "@playwright/test";
-
+import type { Page } from "@playwright/test";
 import { BasePage } from "./basePage";
+import { expect } from "@playwright/test";
 
 export class AddressesListPage extends BasePage {
   constructor(
     page: Page,
+    readonly addAddressButton = page.getByTestId("add-address"),
+    readonly addressCard = page.getByTestId("address-card"),
+    readonly showMoreMenuButton = page.getByTestId("show-more-button"),
     readonly editAddressButton = page.getByTestId("edit-address"),
     readonly deleteAddressButton = page.getByTestId("delete-address"),
-    readonly addAddressButton = page.getByTestId("add-address"),
-    readonly addressTypeTitle = page.getByTestId("address-type-title"),
-    readonly addressCard = page.getByTestId("address-card"),
     readonly savedAddress = page.getByTestId("address"),
-    readonly menageAddressButton = page.getByTestId("manage-addresses"),
-    readonly showMoreMenuButton = page.getByTestId("show-more-button"),
-    readonly addAddressDialog = page.getByTestId("add-address-dialog"),
-    readonly setAsDefaultBilling = page.getByTestId("set-default-billing-address"),
-    readonly setAsDefaultShipping = page.getByTestId("set-default-shipping-address"),
-    readonly deleteDialog = page.getByTestId("delete-address-dialog-content"),
     readonly companyName = page.getByTestId("company-name"),
     readonly addressLines = page.getByTestId("addressLines"),
     readonly postalCodeAndCity = page.getByTestId("postal-code-and-city"),
@@ -35,70 +28,22 @@ export class AddressesListPage extends BasePage {
       .click();
   }
 
-  async clickManageAddresses() {
-    await this.menageAddressButton.click();
-  }
-
-  async clickAddAddressButton() {
+  async clickAddAddress() {
     await this.addAddressButton.click();
   }
 
-  async clickEditAddress() {
-    await this.editAddressButton.click();
+  async clickDeleteAddress(field: string) {
+    const card = this.page.getByTestId("address-card").filter({ hasText: field }).first();
+    await card.getByTestId("delete-address").click();
   }
 
-  async clickDeleteAddress() {
-    await this.deleteAddressButton.click();
-    await this.waitForDOMToFullyLoad();
+  async expectAddressByField(field: string) {
+    await this.page.getByTestId("address-card").getByText(field, { exact: false }).waitFor();
   }
 
-  async setAsDeafultShippingAddress() {
-    await this.setAsDefaultShipping.click();
-  }
-
-  async setAsDeafultBillingAddress() {
-    await this.setAsDefaultBilling.click();
-  }
-
-  async verifyRequiredAddressFields(addressPart: string, address: AddressFieldsType) {
-    const addressToVerify = await this.savedAddress.filter({
-      hasText: addressPart,
-    });
-    const city = address.city.toUpperCase();
-
-    await expect(addressToVerify.locator(this.name)).toContainText(
-      `${address.firstName} ${address.lastName}`,
-    );
-    await expect(addressToVerify.locator(this.addressLines)).toContainText(address.addressLine1);
-    await expect(addressToVerify.locator(this.postalCodeAndCity)).toContainText(
-      ` ${address.zip} ${city}`,
-    );
-    await expect(addressToVerify.locator(this.countryAreaAndCountry)).toContainText(
-      address.country,
-    );
-  }
-
-  async verifyPhoneField(addressPart: string, address: AddressFieldsType) {
-    const addressToVerify = await this.savedAddress.filter({
-      hasText: addressPart,
-    });
-
-    await expect(addressToVerify.locator(this.phone)).toContainText(address.phone);
-  }
-
-  async verifyCompanyField(addressPart: string, address: AddressFieldsType) {
-    const addressToVerify = await this.savedAddress.filter({
-      hasText: addressPart,
-    });
-
-    await expect(addressToVerify.locator(this.companyName)).toContainText(address.companyName);
-  }
-
-  async verifyAddressLine2Field(addressPart: string, address: AddressFieldsType) {
-    const addressToVerify = await this.savedAddress.filter({
-      hasText: addressPart,
-    });
-
-    await expect(addressToVerify.locator(this.addressLines)).toContainText(address.addressLine2);
+  async expectAddressNotPresent(field: string) {
+    await expect(
+      this.page.getByTestId("address-card").getByText(field, { exact: false }),
+    ).not.toBeVisible();
   }
 }
