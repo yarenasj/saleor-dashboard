@@ -130,6 +130,7 @@ const MediaTile = (props: MediaTileProps) => {
             )}
             {onDelete && (
               <IconButton
+                data-test-id="delete-media"
                 variant="secondary"
                 hoverOutline={false}
                 className={classes.controlButton}
