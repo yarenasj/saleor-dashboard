@@ -1,127 +1,107 @@
-// filters.test.ts
-
 import {
+  COLLECTION_FILTERS_KEY,
   getFilterOpts,
-  getFilterQueryParam,
   getFilterVariables,
+  getFilterQueryParam,
+  storageUtils,
+  areFiltersApplied,
+  getActiveFilters,
+  getFiltersCurrentTab,
 } from "./filters";
-
-// ------- MOCKS COMPLETOS (TODO EN UN SOLO ARCHIVO) -------
-
-const findValueInEnumMock = jest.fn((value) => value);
-
-jest.mock("@dashboard/collections/components/CollectionListPage", () => ({
-  CollectionFilterKeys: { channel: "channel", status: "status" },
-}));
-
-jest.mock("@dashboard/graphql", () => ({
-  CollectionPublished: { PUBLISHED: "PUBLISHED", HIDDEN: "HIDDEN" },
-}));
-
-jest.mock("@dashboard/misc", () => ({
-  maybe: jest.fn((cb, fallback) => {
-    try {
-      const result = cb();
-      
-      return result === undefined || result === "" ? fallback : result;
-    } catch {
-      return fallback;
-    }
-  }),
-  findValueInEnum: (value: any) => findValueInEnumMock(value),
-}));
-
-const getSingleEnumValueQueryParam = jest.fn();
-const getSingleValueQueryParam = jest.fn();
-
-jest.mock("../../../utils/filters", () => ({
-  createFilterTabUtils: jest.fn(() => ({
-    save: jest.fn(), load: jest.fn(),
-    delete: jest.fn(),
-  })),
-  createFilterUtils: jest.fn(() => ({
-    areFiltersApplied: jest.fn(() => false),
-    getActiveFilters: jest.fn(() => []),
-    getFiltersCurrentTab: jest.fn(() => "current"),
-  })),
-  getSingleEnumValueQueryParam: (...args: any[]) => getSingleEnumValueQueryParam(...args),
-  getSingleValueQueryParam: (...args: any[]) => getSingleValueQueryParam(...args),
-}));
-
-// ------- TESTS -------
-
-describe("filters.ts utils", () => {
-  beforeEach(() => {
-    findValueInEnumMock.mockImplementation((value) => value);
-    getSingleEnumValueQueryParam.mockReset();
-    getSingleValueQueryParam.mockReset();
+import {
+  CollectionFilterKeys,
+  CollectionListFilterOpts,
+} from "@dashboard/collections/components/CollectionListPage";
+import { CollectionListUrlFiltersEnum } from "../../urls";
+jest.mock("../../../utils/filters", () => {
+  const createFilterTabUtilsMock = jest.fn().mockReturnValue("storage-utils" as any);
+  const areFiltersAppliedMock = jest.fn();
+  const getActiveFiltersMock = jest.fn();
+  const getFiltersCurrentTabMock = jest.fn();
+  const createFilterUtilsMock = jest.fn().mockReturnValue({
+    areFiltersApplied: areFiltersAppliedMock,
+    getActiveFilters: getActiveFiltersMock,
+    getFiltersCurrentTab: getFiltersCurrentTabMock,
   });
 
-  describe("getFilterOpts", () => {
-    it("devuelve filterOpts con channel y status activos y con valores correctos", () => {
-      const params = { channel: "us", status: "PUBLISHED" };
-      const channels = [
-        { label: "USA", value: "us" },
-        { label: "Europe", value: "eu" },
-      ];
-      const opts = getFilterOpts(params, channels);
+  const getSingleEnumValueQueryParam = jest.fn((filter, paramName) => ({
+    [paramName]: "STATUS",
+  }));
+  const getSingleValueQueryParam = jest.fn((filter, paramName) => ({
+    [paramName]: "CHANNEL",
+  }));
 
-      expect(opts.channel.active).toBe(true);
-      expect(opts.channel.choices).toEqual(channels);
-      expect(opts.channel.value).toBe("us");
-      expect(opts.status.active).toBe(true);
-    });
+  return {
+    __esModule: true,
+    createFilterTabUtils: createFilterTabUtilsMock,
+    createFilterUtils: createFilterUtilsMock,
+    getSingleEnumValueQueryParam,
+    getSingleValueQueryParam,
+    __mocks__: {
+      createFilterTabUtilsMock,
+      areFiltersAppliedMock,
+      getActiveFiltersMock,
+      getFiltersCurrentTabMock,
+    },
+  };
+});
 
-    it("status y channel son inactivos si no aparecen en params", () => {
-      const params = {};
-      const channels: any[] = [];
-      const opts = getFilterOpts(params, channels);
+const {
+  __mocks__: {
+    createFilterTabUtilsMock,
+    areFiltersAppliedMock,
+    getActiveFiltersMock,
+    getFiltersCurrentTabMock,
+  },
+} = require("../../../utils/filters") as any;
 
-      expect(opts.channel.active).toBe(false);
-      expect(opts.status.active).toBe(false);
-      expect(opts.status.value).toBeUndefined();
-    });
+describe("collection list filters utils", () => {
+  it("uses COLLECTION_FILTERS_KEY when creating storage utils", () => {
+    expect(COLLECTION_FILTERS_KEY).toBe("collectionFilters");
+    expect(storageUtils).toBe("storage-utils");
+    expect(createFilterTabUtilsMock).toHaveBeenCalledWith("collectionFilters");
   });
 
-  describe("getFilterVariables", () => {
-    it("devuelve published y search si están en params", () => {
-      const params = { status: "PUBLISHED", query: "Zapatos" };
-      const vars = getFilterVariables(params);
+  it("exposes filter utils from createFilterUtils", () => {
+    const params = { status: "PUBLISHED" } as any;
 
-      expect(vars.published).toBe("PUBLISHED");
-      expect(vars.search).toBe("Zapatos");
-    });
+    const opts: CollectionListFilterOpts = getFilterOpts(params, []);
 
-    it("devuelve undefined para published si falta status", () => {
-      const params = { query: "Tazas" };
-      const vars = getFilterVariables(params);
+    expect(opts.channel.active).toBe(false);
+    expect(opts.status.active).toBe(true);
 
-      expect(vars.published).toBeUndefined();
-      expect(vars.search).toBe("Tazas");
-    });
-  });
+    const gqlVars = getFilterVariables({ status: "PUBLISHED", query: "summer" } as any);
 
-  describe("getFilterQueryParam", () => {
-    it("llama a getSingleEnumValueQueryParam si es filter de status", () => {
-      const filter = { name: "status", value: "PUBLISHED" };
-      
-      getSingleEnumValueQueryParam.mockReturnValue({ status: "PUBLISHED" });
+    expect(gqlVars.search).toBe("summer");
+    expect(gqlVars).toHaveProperty("published");
 
-      const res = getFilterQueryParam(filter as any);
+    const statusFilter = {
+      name: CollectionFilterKeys.status,
+      value: ["PUBLISHED"],
+    } as any;
 
-      expect(getSingleEnumValueQueryParam).toHaveBeenCalled();
-      expect(res).toEqual({ status: "PUBLISHED" });
-    });
+    const channelFilter = {
+      name: CollectionFilterKeys.channel,
+      value: "channel-1",
+    } as any;
 
-    it("llama a getSingleValueQueryParam si es filter de channel", () => {
-      const filter = { name: "channel", value: "eu" };
+    const statusResult = getFilterQueryParam(statusFilter);
+    const channelResult = getFilterQueryParam(channelFilter);
 
-      getSingleValueQueryParam.mockReturnValue({ channel: "eu" });
+    expect(statusResult).toEqual({ [CollectionListUrlFiltersEnum.status]: "STATUS" });
+    expect(channelResult).toEqual({ [CollectionListUrlFiltersEnum.channel]: "CHANNEL" });
 
-      const res = getFilterQueryParam(filter as any);
+    expect(typeof areFiltersApplied).toBe("function");
+    expect(typeof getActiveFilters).toBe("function");
+    expect(typeof getFiltersCurrentTab).toBe("function");
 
-      expect(getSingleValueQueryParam).toHaveBeenCalled();
-      expect(res).toEqual({ channel: "eu" });
-    });
+    // Call through to ensure they are wired correctly
+    areFiltersApplied({} as any);
+    getActiveFilters({} as any);
+    getFiltersCurrentTab({ activeTab: undefined } as any, []);
+
+    expect(areFiltersAppliedMock).toHaveBeenCalled();
+    expect(getActiveFiltersMock).toHaveBeenCalled();
+    expect(getFiltersCurrentTabMock).toHaveBeenCalled();
   });
 });

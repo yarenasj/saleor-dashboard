@@ -1,76 +1,77 @@
+import { useApolloClient } from "@apollo/client";
+import AuthProvider from "@dashboard/auth/AuthProvider";
+import { useAuthProvider } from "@dashboard/auth/hooks/useAuthProvider";
+import useNotifier from "@dashboard/hooks/useNotifier";
 import { render, screen } from "@testing-library/react";
 import React, { useContext } from "react";
+import { useIntl } from "react-intl";
 
-// Mocks de hooks externos y custom
-jest.mock("@apollo/client", () => ({
-  useApolloClient: jest.fn(() => "MOCK_CLIENT"),
-  gql: jest.fn(str => str),
+import { UserContext } from "./";
+
+jest.mock("@apollo/client", () => {
+  const actual = jest.requireActual("@apollo/client");
+
+  return {
+    __esModule: true,
+    ...actual,
+    useApolloClient: jest.fn(),
+  };
+});
+
+jest.mock("@dashboard/hooks/useNotifier", () => ({
+  __esModule: true,
+  default: jest.fn(),
 }));
-jest.mock("@dashboard/hooks/useNotifier", () => jest.fn(() => "MOCK_NOTIFY"));
-jest.mock("react-intl", () => ({
-  useIntl: jest.fn(() => "MOCK_INTL"),
-  defineMessages: jest.fn(x => x),
-  FormattedMessage: ({ defaultMessage }: { defaultMessage: string }) => <>{defaultMessage}</>,
-}));
-jest.mock("./hooks/useAuthProvider", () => ({
+
+jest.mock("react-intl", () => {
+  const actualIntl = jest.requireActual("react-intl") as typeof import("react-intl");
+
+  return {
+    __esModule: true,
+    ...actualIntl,
+    useIntl: jest.fn(),
+  };
+});
+
+jest.mock("@dashboard/auth/hooks/useAuthProvider", () => ({
   useAuthProvider: jest.fn(),
 }));
 
-import { UserContext } from "./";
-import AuthProvider from "./AuthProvider";
-import { useAuthProvider } from "./hooks/useAuthProvider";
+const mockedUseApolloClient = useApolloClient as jest.MockedFunction<typeof useApolloClient>;
+const mockedUseNotifier = useNotifier as jest.MockedFunction<typeof useNotifier>;
+const mockedUseIntl = useIntl as jest.MockedFunction<typeof useIntl>;
+const mockedUseAuthProvider = useAuthProvider as jest.MockedFunction<typeof useAuthProvider>;
 
-// Valor mock para UserContext (simula todas las funciones/valores conocidos)
-const mockUserContextValue = {
-  login: jest.fn(),
-  loginByExternalPlugin: jest.fn(),
-  logout: jest.fn(),
-  requestLoginByExternalPlugin: jest.fn(),
-  user: { email: "test@example.com", id: "1" },
-  authenticating: false,
-  isCredentialsLogin: false,
-  authenticated: true,
-  errors: [],
-  refetchUser: jest.fn(),
+const TestConsumer = () => {
+  const value = useContext(UserContext as React.Context<any>);
+
+  return <div data-test-id="context-value">{value?.token}</div>;
 };
 
 describe("AuthProvider", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    (useAuthProvider as jest.Mock).mockReturnValue(mockUserContextValue);
-  });
+  it("provides auth context value from useAuthProvider to children", () => {
+    const apolloClient = {} as any;
+    const notify = jest.fn() as any;
+    const intl = { formatMessage: jest.fn() } as any;
 
-  it("provides value from useAuthProvider to UserContext.Provider", () => {
-    // Arrange: child accede al contexto
-    const Consumer: React.FC = () => {
-      const value = useContext(UserContext);
+    mockedUseApolloClient.mockReturnValue(apolloClient);
+    mockedUseNotifier.mockReturnValue(notify);
+    mockedUseIntl.mockReturnValue(intl);
 
-      return <div>{value.user?.email}</div>;
-    };
+    mockedUseAuthProvider.mockReturnValue({ token: "123" } as any);
 
-    // Act
     render(
       <AuthProvider>
-        <Consumer />
+        <TestConsumer />
       </AuthProvider>,
     );
 
-    // Assert
-    expect(screen.getByText("test@example.com")).toBeInTheDocument();
-    // Opcional: verifica que hooks hayan sido llamados
-    expect(useAuthProvider).toHaveBeenCalledWith({
-      intl: "MOCK_INTL",
-      notify: "MOCK_NOTIFY",
-      apolloClient: "MOCK_CLIENT",
+    expect(mockedUseAuthProvider).toHaveBeenCalledWith({
+      intl,
+      notify,
+      apolloClient,
     });
-  });
 
-  it("renders children", () => {
-    render(
-      <AuthProvider>
-        <span data-test-id="child">Hello</span>
-      </AuthProvider>,
-    );
-    expect(screen.getByTestId("child")).toHaveTextContent("Hello");
+    expect(screen.getByTestId("context-value")).toHaveTextContent("123");
   });
 });

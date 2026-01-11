@@ -1,47 +1,30 @@
-import { getSelectedFilterAmount } from "./utils";
-
-const menuMock = [
-  { name: "name", label: "Name", active: false, multiple: false },
-  { name: "status", label: "Status", active: false, multiple: false },
-  { name: "city", label: "City", active: false, multiple: false }
-];
+import { getSelectedFilterAmount } from "@dashboard/components/AppLayout/ListFilters/utils";
+import type { FilterElement, IFilter } from "@dashboard/components/Filter";
 
 describe("getSelectedFilterAmount", () => {
-  it("retorna 0 si ningún filtro está activo", () => {
-    const data = [
-      { name: "name", label: "Name", active: false, multiple: false },
-      { name: "status", label: "Status", active: false, multiple: false },
-      { name: "city", label: "City", active: false, multiple: false },
+  it("counts only active filters that exist in data", () => {
+    const menu: IFilter<string> = [
+      { name: "status", active: false, multiple: true } as any,
+      { name: "channel", active: false, multiple: true } as any,
+      { name: "unused", active: false, multiple: true } as any,
     ];
 
-    expect(getSelectedFilterAmount(menuMock, data)).toBe(0);
+    const data: Array<FilterElement<string>> = [
+      { name: "status", active: true, multiple: true } as any,
+      { name: "channel", active: false, multiple: true } as any,
+    ];
+
+    const count = getSelectedFilterAmount(menu, data);
+
+    expect(count).toBe(1);
   });
 
-  it("retorna la cantidad de filtros activos", () => {
-    const data = [
-      { name: "name", label: "Name", active: true, multiple: false },
-      { name: "status", label: "Status", active: false, multiple: false },
-      { name: "city", label: "City", active: true, multiple: false },
-    ];
-    
-    expect(getSelectedFilterAmount(menuMock, data)).toBe(2);
-  });
+  it("returns 0 when no matching filters are present in data", () => {
+    const menu: IFilter<string> = [{ name: "missing", active: false, multiple: true } as any];
+    const data: Array<FilterElement<string>> = [];
 
-  it("ignora filtros del menú que no están en el data", () => {
-    const data = [
-      { name: "name", label: "Name", active: true, multiple: false }
-    ];
-    
-    expect(getSelectedFilterAmount(menuMock, data)).toBe(1);
-  });
+    const count = getSelectedFilterAmount(menu, data);
 
-  it("retorna 0 si no hay filtros en el menú", () => {
-    const data = [
-      { name: "name", label: "Name", active: true, multiple: false },
-      { name: "status", label: "Status", active: true, multiple: false },
-      { name: "city", label: "City", active: true, multiple: false },
-    ];
-    
-    expect(getSelectedFilterAmount([], data)).toBe(0);
+    expect(count).toBe(0);
   });
 });

@@ -1,121 +1,144 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
-import { renderHook } from "@testing-library/react-hooks";
 import React from "react";
+import { render } from "@testing-library/react";
 
 import { useContextualLink } from "./useContextualLink";
+import { useAnalytics } from "@dashboard/components/ProductAnalytics/useAnalytics";
+import { useIntl } from "react-intl";
+import {
+  USER_PERMISSIONS_DOCS_URL,
+  ORDER_MANAGEMENT_DOCS_URL,
+  PRODUCT_CONFIGURATION_DOCS_URL,
+  GIFT_CARD_PRODUCT_DOCS_URL,
+  API_REFERENCE_DOCS,
+  API_GUIDE_DOCS,
+} from "@dashboard/links";
 
-// --- Mocks ---
 jest.mock("@dashboard/components/ProductAnalytics/useAnalytics", () => ({
   useAnalytics: jest.fn(),
 }));
 
 jest.mock("react-intl", () => ({
+  __esModule: true,
+  ...jest.requireActual("react-intl"),
   useIntl: jest.fn(),
 }));
 
-// --- Dummy/Mock ContextualLine.Link implementation ---
 jest.mock("./ContextualLine", () => ({
   ContextualLine: {
-    Link: ({ href, onClick, children }: any) => (
-      <a href={href} data-testid="contextual-link" onClick={onClick}>
-        {children}
-      </a>
-    ),
+    Link: ({ children, ...props }: any) => <a data-test="contextual-link" {...props}>{children}</a>,
   },
 }));
 
-// --- Dummy Docs URLs etc ---
-jest.mock("@dashboard/links", () => ({
-  API_GUIDE_DOCS: "https://saledev/api-guide",
-  API_REFERENCE_DOCS: "https://saledev/api-ref",
-  EXTENDING_WITH_WEBHOOKS_DOCS_URL: "https://saledev/webhooks",
-  GIFT_CARD_PRODUCT_DOCS_URL: "https://saledev/giftcard",
-  ORDER_MANAGEMENT_DOCS_URL: "https://saledev/orders",
-  PRODUCT_CONFIGURATION_DOCS_URL: "https://saledev/products",
-  USER_PERMISSIONS_DOCS_URL: "https://saledev/permissions",
-}));
+const mockedUseAnalytics = useAnalytics as jest.MockedFunction<typeof useAnalytics>;
+const mockedUseIntl = useIntl as jest.MockedFunction<typeof useIntl>;
 
-// --- messages mock ---
-// Solo necesitamos structure, los textos lo pone el mock de useIntl
-jest.mock("./messages", () => ({
-  contextualLinks: {
-    staffMembers: { id: "staffMembers", defaultMessage: "Staff Members {userPermissions}" },
-    userPermissions: { id: "userPermissions", defaultMessage: "User permissions" },
-    webhooks: { id: "webhooks", defaultMessage: "Extending Saleor {extendingSaleor}" },
-    extendingSaleor: { id: "extendingSaleor", defaultMessage: "Webhooks" },
-    devModePanel: { id: "devModePanel", defaultMessage: "Dev mode {apiReference} {apiGuide}" },
-    apiReference: { id: "apiReference", defaultMessage: "API reference" },
-    apiGuide: { id: "apiGuide", defaultMessage: "API guide" },
-    orders: { id: "orders", defaultMessage: "Orders {orderManagement}" },
-    orderManagement: { id: "orderManagement", defaultMessage: "Order management" },
-    products: { id: "products", defaultMessage: "Products {productConfigurations}" },
-    productConfigurations: { id: "productConfigurations", defaultMessage: "Product configurations" },
-    giftCards: { id: "giftCards", defaultMessage: "Gift Cards {giftCards}" },
-    giftCardsDocs: { id: "giftCardsDocs", defaultMessage: "Gift Cards Docs" },
-  },
-}));
-
-const mockTrack = jest.fn();
-const mockFormatMessage = jest.fn(
-  (descriptor, values) => {
-    let msg = descriptor.defaultMessage;
-
-    if (values) {
-      Object.entries(values).forEach(([key, val]) => {
-        if (React.isValidElement(val)) {
-          msg = msg.replace(`{${key}}`, ((val as React.ReactElement).props.children) || "");
-        }
-      });
-    }
-
-    return msg;
-  }
-);
-
-// ¡La clave: mockear los hooks para que devuelvan mocks!
-require("@dashboard/components/ProductAnalytics/useAnalytics").useAnalytics.mockReturnValue({
-  trackEvent: mockTrack,
-  track: mockTrack, // por si el hook usa .track en algún refactor
-});
-require("react-intl").useIntl.mockReturnValue({
-  formatMessage: mockFormatMessage,
-});
-
-// --- Now test the hook! ---
 describe("useContextualLink", () => {
   beforeEach(() => {
-    mockTrack.mockClear();
-    mockFormatMessage.mockClear();
+    jest.resetAllMocks();
+
+    mockedUseIntl.mockReturnValue({
+      formatMessage: jest.fn((msg: any, values?: any) => ({ msg, values })) as any,
+    } as any);
   });
 
-  it("devuelve el mensaje con link para staff_members y trackea el clic", () => {
-  const { result } = renderHook(() => useContextualLink("staff_members"));
+  it("returns null for unknown type", () => {
+    const trackEvent = jest.fn();
+    mockedUseAnalytics.mockReturnValue({ trackEvent } as any);
 
-  expect(result.current).toContain("Staff Members");
-  expect(result.current).toContain("User permissions");
-  expect(mockFormatMessage).toHaveBeenCalled();
-});
+    const result = useContextualLink("extensions" as any);
 
-  it("devuelve el mensaje adecuado para extending_saleor", () => {
-    const { result } = renderHook(() => useContextualLink("extending_saleor"));
-
-    expect(result.current).toContain("Extending Saleor");
-    expect(result.current).toContain("Webhooks");
-    expect(mockFormatMessage).toHaveBeenCalled();
+    expect(result).toBeNull();
   });
 
-  it("devuelve mensaje adecuado para dev_panel", () => {
-    const { result } = renderHook(() => useContextualLink("dev_panel"));
+  it("creates staff_members contextual link and tracks click", () => {
+    const trackEvent = jest.fn();
+    mockedUseAnalytics.mockReturnValue({ trackEvent } as any);
 
-    expect(result.current).toContain("Dev mode");
-    expect(result.current).toContain("API reference");
-    expect(result.current).toContain("API guide");
-    expect(mockFormatMessage).toHaveBeenCalled();
+    const result: any = useContextualLink("staff_members");
+
+    const linkElement: any = result.values.userPermissions;
+
+    expect(linkElement.props.href).toBe(USER_PERMISSIONS_DOCS_URL);
+
+    // Simulate click on the contextual link
+    linkElement.props.onClick();
+
+    expect(trackEvent).toHaveBeenCalledWith("contextual_link_clicked", {
+      type: "user_permissions_docs",
+    });
   });
 
-  it("devuelve null si el tipo no está cubierto", () => {
-    const { result } = renderHook(() => useContextualLink("extensions"));
-    
-    expect(result.current).toBeNull();
+  it("creates order_list contextual link and tracks click", () => {
+    const trackEvent = jest.fn();
+    mockedUseAnalytics.mockReturnValue({ trackEvent } as any);
+
+    const result: any = useContextualLink("order_list");
+
+    const linkElement: any = result.values.orderManagement;
+
+    expect(linkElement.props.href).toBe(ORDER_MANAGEMENT_DOCS_URL);
+
+    linkElement.props.onClick();
+
+    expect(trackEvent).toHaveBeenCalledWith("contextual_link_clicked", {
+      type: "order_management_docs",
+    });
+  });
+
+  it("creates product_list contextual link and tracks click", () => {
+    const trackEvent = jest.fn();
+    mockedUseAnalytics.mockReturnValue({ trackEvent } as any);
+
+    const result: any = useContextualLink("product_list");
+
+    const linkElement: any = result.values.productConfigurations;
+
+    expect(linkElement.props.href).toBe(PRODUCT_CONFIGURATION_DOCS_URL);
+
+    linkElement.props.onClick();
+
+    expect(trackEvent).toHaveBeenCalledWith("contextual_link_clicked", {
+      type: "product_configuration_docs",
+    });
+  });
+
+  it("creates gift_cards contextual link and tracks click", () => {
+    const trackEvent = jest.fn();
+    mockedUseAnalytics.mockReturnValue({ trackEvent } as any);
+
+    const result: any = useContextualLink("gift_cards");
+
+    const linkElement: any = result.values.giftCards;
+
+    expect(linkElement.props.href).toBe(GIFT_CARD_PRODUCT_DOCS_URL);
+
+    linkElement.props.onClick();
+
+    expect(trackEvent).toHaveBeenCalledWith("contextual_link_clicked", {
+      type: "gift_card_product_docs",
+    });
+  });
+
+  it("creates dev_panel contextual link with two links and tracks clicks", () => {
+    const trackEvent = jest.fn();
+    mockedUseAnalytics.mockReturnValue({ trackEvent } as any);
+
+    const result: any = useContextualLink("dev_panel");
+
+    const apiReferenceLink: any = result.values.apiReference;
+    const apiGuideLink: any = result.values.apiGuide;
+
+    expect(apiReferenceLink.props.href).toBe(API_REFERENCE_DOCS);
+    expect(apiGuideLink.props.href).toBe(API_GUIDE_DOCS);
+
+    apiReferenceLink.props.onClick();
+    apiGuideLink.props.onClick();
+
+    expect(trackEvent).toHaveBeenCalledWith("contextual_link_clicked", {
+      type: "api_reference_docs",
+    });
+    expect(trackEvent).toHaveBeenCalledWith("contextual_link_clicked", {
+      type: "api_guide_docs",
+    });
   });
 });

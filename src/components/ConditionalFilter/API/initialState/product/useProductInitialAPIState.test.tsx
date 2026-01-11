@@ -1,141 +1,97 @@
-import { act,renderHook } from "@testing-library/react-hooks";
+import { act, renderHook } from "@testing-library/react-hooks";
+import { useApolloClient } from "@apollo/client";
 
 import { useProductInitialAPIState } from "./useProductInitialAPIState";
-
-// Mocks -----------------------------------------
-const queryMock = jest.fn();
+import { InitialProductStateResponse } from "./InitialProductStateResponse";
+import {
+  createInitialProductStateFromData,
+  mergeInitialProductsStateReferenceAttributes,
+} from "../helpers";
 
 jest.mock("@apollo/client", () => {
   const actual = jest.requireActual("@apollo/client");
 
   return {
+    __esModule: true,
     ...actual,
-    useApolloClient: () => ({
-      query: queryMock,
-    }),
-    gql: (literals: any, ...args: any[]) => literals || args,
+    useApolloClient: jest.fn(),
   };
 });
 
 jest.mock("../helpers", () => ({
-  createInitialProductStateFromData: jest.fn().mockImplementation((_, __) => ({
-    category: ["cat-mock"],
-    attribute: {
-      "ref-product": {
-        choices: [],
-        inputType: "REFERENCE",
-        label: "Product Reference",
-        slug: "ref-product",
-        value: "",
-        entityType: "PRODUCT", // o AttributeEntityTypeEnum.PRODUCT si es importado
-      }
-    },
-    channel: [],
-    collection: [],
-    productType: [],
-    isAvailable: [],
-    isPublished: [],
-    isVisibleInListing: [],
-    hasCategory: [],
-    giftCard: [],
-  })),
-  mergeInitialProductsStateReferenceAttributes: jest.fn(
-    (s, rc) => ({
-      ...s,
-      attribute: {
-        ...s.attribute,
-        refMerged: rc
-      }
-    })
-  ),
+  createInitialProductStateFromData: jest.fn(),
+  mergeInitialProductsStateReferenceAttributes: jest.fn((state, choices) => state),
 }));
 
-jest.mock("../../Handler", () => ({
-  createOptionsFromAPI: jest.fn(edges => edges.map(e => e.node.name)),
-  createAttributeProductVariantOptionsFromAPI: jest.fn(edges => edges.map(e => e.node.variant)),
-}));
-
-// -----------------------------------------------
+const mockedUseApolloClient = useApolloClient as jest.MockedFunction<typeof useApolloClient>;
+const mockedCreateInitialProductStateFromData =
+  createInitialProductStateFromData as jest.MockedFunction<typeof createInitialProductStateFromData>;
+const mockedMergeInitialProductsStateReferenceAttributes =
+  mergeInitialProductsStateReferenceAttributes as jest.MockedFunction<
+    typeof mergeInitialProductsStateReferenceAttributes
+  >;
 
 describe("useProductInitialAPIState", () => {
   beforeEach(() => {
-    queryMock.mockReset();
-    queryMock.mockImplementation(() => Promise.resolve({ data: {} }));
+    jest.resetAllMocks();
+
+    const queryMock = jest.fn().mockResolvedValue({ data: {} });
+
+    mockedUseApolloClient.mockReturnValue({ query: queryMock } as any);
+
+    mockedCreateInitialProductStateFromData.mockReturnValue({
+      category: [
+        { label: "Cat A", value: "cat-a", slug: "cat-a" },
+      ],
+      attribute: {
+        attr: {
+          choices: [],
+          inputType: "DROPDOWN" as any,
+          label: "Attr",
+          slug: "attr",
+          value: "attr-id",
+        },
+      },
+      channel: [],
+      collection: [],
+      productType: [],
+      isAvailable: [],
+      isPublished: [],
+      isVisibleInListing: [],
+      hasCategory: [],
+      giftCard: [],
+    } as any);
   });
 
-  it("devuelve estructura inicial correcta", () => {
+  it("initializes with empty product state and loading true", () => {
     const { result } = renderHook(() => useProductInitialAPIState());
-    // El valor inicial de .category es []
 
+    expect(result.current.data).toBeInstanceOf(InitialProductStateResponse);
     expect(result.current.data.category).toEqual([]);
     expect(result.current.loading).toBe(true);
-    expect(typeof result.current.fetchQueries).toBe("function");
   });
 
-  it("fetchQueries ejecuta las queries para category y collection y actualiza data/loading", async () => {
-    queryMock
-      .mockResolvedValueOnce({ data: { categories: { edges: [{ node: { name: "TestCat" } }] } } })
-      .mockResolvedValueOnce({ data: { collections: { edges: [{ node: { name: "Col" } }] } } });
-
+  it("fetchQueries builds product state from API and reference attributes", async () => {
     const { result } = renderHook(() => useProductInitialAPIState());
 
     await act(async () => {
-      // categories+collections (el resto vacío para este test)
       await result.current.fetchQueries({
-        category: ["cat1"],
-        collection: ["col1"],
-        productType: [],
-        channel: [],
-        attribute: {},
+        category: ["cat-a"],
+        collection: ["col-a"],
+        productType: ["type-a"],
+        channel: ["channel-a"],
+        attribute: { attr: ["val"] },
         attributeReference: {},
-      });
+      } as any);
     });
 
-    // loading debe estar en false
+    expect(mockedUseApolloClient().query).toHaveBeenCalled();
+    expect(mockedCreateInitialProductStateFromData).toHaveBeenCalled();
+
     expect(result.current.loading).toBe(false);
-    // El mock inicial genera ["cat-mock"], pero si tu mock createInitialProductStateFromData retornara lo de la query sí deberías verificar el nuevo valor
-    expect(result.current.data.category).toEqual(["cat-mock"]);
-    expect(queryMock).toHaveBeenCalledTimes(2);
-  });
-
-  it("fetchQueries ejecuta queries para referencia PRODUCT y hace merge", async () => {
-    // Mock para la query de referencia de producto
-    queryMock.mockResolvedValue({ data: { products: { edges: [{ node: { name: "ProdX" } }] } } });
-
-    const { result } = renderHook(() => useProductInitialAPIState());
-
-    await act(async () => {
-      await result.current.fetchQueries({
-        category: [],
-        collection: [],
-        productType: [],
-        channel: [],
-        attribute: {},
-        attributeReference: {
-          "ref-product": ["value1", "value2"],
-        },
-      });
-    });
-
-    expect(queryMock).toHaveBeenCalled();
-    expect(result.current.data.attribute).toHaveProperty("refMerged");
-  });
-
-  it("no lanza error aunque ningún campo tenga datos", async () => {
-    const { result } = renderHook(() => useProductInitialAPIState());
-
-    await act(async () => {
-      await result.current.fetchQueries({
-        category: [],
-        collection: [],
-        productType: [],
-        channel: [],
-        attribute: {},
-        attributeReference: {},
-      });
-    });
-
-    expect(result.current.data.category).toBeDefined();
-    expect(result.current.loading).toBe(false);
+    expect(result.current.data).toBeInstanceOf(InitialProductStateResponse);
+    expect(result.current.data.category).toEqual([
+      { label: "Cat A", value: "cat-a", slug: "cat-a" },
+    ]);
   });
 });

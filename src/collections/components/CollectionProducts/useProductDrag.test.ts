@@ -1,127 +1,142 @@
-/* eslint-disable @typescript-eslint/no-require-imports */
-import { act,renderHook } from "@testing-library/react-hooks";
+import { act, renderHook } from "@testing-library/react-hooks";
 
 import { useProductDrag } from "./useProductDrag";
 import { useProductReorder } from "./useProductReorder";
+import { useSensor, useSensors, PointerSensor, KeyboardSensor } from "@dnd-kit/core";
+import { arrayMove } from "@dnd-kit/sortable";
 
-// Mocks globales
 jest.mock("./useProductReorder", () => ({
   useProductReorder: jest.fn(),
 }));
+
 jest.mock("@dnd-kit/core", () => ({
-  useSensor: jest.fn(),
-  useSensors: jest.fn(),
+  __esModule: true,
+  useSensor: jest.fn((sensor, options) => ({ sensor, options })),
+  useSensors: jest.fn((...sensors) => sensors),
   PointerSensor: jest.fn(),
   KeyboardSensor: jest.fn(),
 }));
-jest.mock("@dnd-kit/sortable", () => ({
-  arrayMove: jest.fn((arr, oldIdx, newIdx) => {
-    // Simple array move mock (move element from oldIdx to newIdx)
-    const copy = [...arr];
-    const [removed] = copy.splice(oldIdx, 1);
 
-    copy.splice(newIdx, 0, removed);
-    
-    return copy;
+jest.mock("@dnd-kit/sortable", () => ({
+  __esModule: true,
+  arrayMove: jest.fn((items: any[], from: number, to: number) => {
+    const result = [...items];
+    const [item] = result.splice(from, 1);
+    result.splice(to, 0, item);
+    return result;
   }),
   sortableKeyboardCoordinates: jest.fn(),
 }));
 
-const productMock = (id: string, name: string): any => ({
-  __typename: "Product" as const,
-  id,
-  name,
-  productType: {
-    __typename: "ProductType" as const,
-    id: "ptype-" + id,
-    name: `Type for ${name}`,
-  },
-  thumbnail: {
-    __typename: "Image" as const,
-    url: `/img/${id}.jpg`,
-  },
-  channelListings: [], // add proper mocks if you use this prop; empty is enough if not used in tests
-});
-
-const mockProducts = [
-  productMock("1", "Product 1"),
-  productMock("2", "Product 2"),
-  productMock("3", "Product 3"),
-];
-
-const mockPagination = { page: 1 };
-
-const mockMove = jest.fn();
-const mockData = { loading: false };
-
-const mockUseProductReorder = useProductReorder as jest.Mock;
-
-beforeEach(() => {
-  jest.clearAllMocks();
-  mockUseProductReorder.mockReturnValue({ move: mockMove, data: mockData });
-  require("@dnd-kit/core").useSensors.mockReturnValue("MOCK_SENSORS");
-});
+const mockedUseProductReorder = useProductReorder as jest.MockedFunction<typeof useProductReorder>;
+const mockedUseSensor = useSensor as jest.MockedFunction<typeof useSensor>;
+const mockedUseSensors = useSensors as jest.MockedFunction<typeof useSensors>;
 
 describe("useProductDrag", () => {
-  it("sets initial items from products and returns correct fields", () => {
-    const { result } = renderHook(() =>
-      useProductDrag({ products: mockProducts, paginationState: mockPagination as any }),
-    );
+  beforeEach(() => {
+    jest.resetAllMocks();
 
-    expect(result.current.items).toEqual(mockProducts);
-    expect(result.current.isSaving).toBe(false);
-    expect(result.current.sensors).toBe("MOCK_SENSORS");
-    expect(typeof result.current.handleDragEnd).toBe("function");
-  });
-
-  it("updates items if products prop changes", () => {
-    const { result, rerender } = renderHook(
-      ({ products }) =>
-        useProductDrag({ products, paginationState: mockPagination as any }),
-      { initialProps: { products: mockProducts } },
-    );
-
-    const newProducts = [
-      { id: "1", name: "Product 1 Updated" },
-      { id: "2", name: "Product 2" },
-    ];
-
-    rerender({ products: newProducts });
-    expect(result.current.items).toEqual(newProducts);
-  });
-
-  it("does nothing if active.id equals over.id on drag end", () => {
-    const { result } = renderHook(() =>
-      useProductDrag({ products: mockProducts, paginationState: mockPagination as any }),
-    );
-
-    act(() => {
-      result.current.handleDragEnd({ active: { id: "1" }, over: { id: "1" } } as any);
-    });
-
-    // move no debe ser llamado
-    expect(mockMove).not.toHaveBeenCalled();
-  });
-
-  it("reorders items and calls move if ids are different", () => {
-  const { result } = renderHook(() =>
-    useProductDrag({ products: mockProducts, paginationState: mockPagination as any }),
-  );
-  // Mueve 1->2 (ids: 1,2,3 => 2,1,3)
-
-  act(() => {
-    result.current.handleDragEnd({
-      active: { id: "1" },
-      over: { id: "2" },
+    mockedUseProductReorder.mockReturnValue({
+      move: jest.fn(),
+      data: { loading: false },
     } as any);
   });
 
-  expect(mockMove).toHaveBeenCalled();
+  it("initializes items from products and exposes sensors", () => {
+    const products = [
+      { id: "p1" },
+      { id: "p2" },
+    ] as any;
+    const paginationState = { first: 10 } as any;
 
-  const [calledArray, productId, diff] = mockMove.mock.calls[0];
-  
-  expect(calledArray.map((p: any) => p.id)).toEqual(["2", "1", "3"]);
-  expect(productId).toBe("1");
-  expect(diff).toBe(-1);
-});
+    const { result } = renderHook(() =>
+      useProductDrag({ products, paginationState }),
+    );
+
+    expect(result.current.items).toEqual(products);
+    expect(result.current.isSaving).toBe(false);
+    expect(mockedUseSensor).toHaveBeenCalledTimes(2);
+    expect(mockedUseSensors).toHaveBeenCalled();
+  });
+
+  it("updates items when products prop changes", () => {
+    const paginationState = { first: 10 } as any;
+
+    const { result, rerender } = renderHook(
+      (props: any) => useProductDrag(props),
+      {
+        initialProps: {
+          products: [{ id: "p1" }] as any,
+          paginationState,
+        },
+      },
+    );
+
+    expect(result.current.items).toEqual([{ id: "p1" }]);
+
+    rerender({
+      products: [{ id: "p2" }] as any,
+      paginationState,
+    });
+
+    expect(result.current.items).toEqual([{ id: "p2" }]);
+  });
+
+  it("reorders items and calls move on drag end", () => {
+    const move = jest.fn();
+    mockedUseProductReorder.mockReturnValue({
+      move,
+      data: { loading: true },
+    } as any);
+
+    const products = [
+      { id: "p1" },
+      { id: "p2" },
+      { id: "p3" },
+    ] as any;
+
+    const paginationState = { first: 10 } as any;
+
+    const { result } = renderHook(() =>
+      useProductDrag({ products, paginationState }),
+    );
+
+    act(() => {
+      result.current.handleDragEnd({
+        active: { id: "p1" },
+        over: { id: "p3" },
+      } as any);
+    });
+
+    expect(move).toHaveBeenCalled();
+
+    const [, productIdArg, diffArg] = (move as jest.Mock).mock.calls[0];
+
+    expect(productIdArg).toBe("p1");
+    expect(diffArg).toBe(0 - 2);
+  });
+
+  it("does nothing when active and over ids are equal", () => {
+    const move = jest.fn();
+    mockedUseProductReorder.mockReturnValue({
+      move,
+      data: { loading: false },
+    } as any);
+
+    const products = [{ id: "p1" }] as any;
+    const paginationState = { first: 10 } as any;
+
+    const { result } = renderHook(() =>
+      useProductDrag({ products, paginationState }),
+    );
+
+    act(() => {
+      result.current.handleDragEnd({
+        active: { id: "p1" },
+        over: { id: "p1" },
+      } as any);
+    });
+
+    expect(move).not.toHaveBeenCalled();
+  });
 });

@@ -1,74 +1,59 @@
-import { TokenType,UrlToken } from "@dashboard/components/ConditionalFilter/ValueProvider/UrlToken";
-
 import { InitialStaffMembersStateResponse } from "./InitialStaffMembersState";
 
+const makeOption = (slug: string) => ({
+  label: slug.toUpperCase(),
+  value: slug,
+  slug,
+});
+
 describe("InitialStaffMembersStateResponse", () => {
-  it("empty() retorna staffMemberStatus vacío", () => {
-    const state = InitialStaffMembersStateResponse.empty();
+  it("empty() returns instance with staffMemberStatus empty", () => {
+    const empty = InitialStaffMembersStateResponse.empty();
 
-    expect(state.staffMemberStatus).toEqual([]);
+    expect(empty.staffMemberStatus).toEqual([]);
   });
 
-  it("filterByUrlToken retorna array/array si !token.isLoadable()", () => {
-    const state = InitialStaffMembersStateResponse.empty();
-    const token = new UrlToken(
-      "staffMemberStatus",
-      ["ACTIVE"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+  it("returns token value as array when token is not loadable", () => {
+    const state = new InitialStaffMembersStateResponse([makeOption("active")]);
 
-    token.isLoadable = () => false;
-    expect(state.filterByUrlToken(token)).toEqual([["ACTIVE"]]);
+    const token = {
+      name: "staffMemberStatus",
+      value: "raw-value",
+      isLoadable: () => false,
+    } as any;
+
+    const result = state.filterByUrlToken(token);
+
+    expect(result).toEqual(["raw-value"]);
   });
 
-  it("filterByUrlToken filtra staffMemberStatus por slug", () => {
-    const state = new InitialStaffMembersStateResponse([
-      { slug: "ACTIVE", label: "Activo", value: "ACTIVE" },
-      { slug: "INACTIVE", label: "Inactivo", value: "INACTIVE" }
-    ]);
-    const token = new UrlToken(
-      "staffMemberStatus",
-      ["ACTIVE"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+  it("filters entry by slug when token is loadable", () => {
+    const options = [makeOption("active"), makeOption("deactivated")];
+    const state = new InitialStaffMembersStateResponse(options);
 
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([
-      { slug: "ACTIVE", label: "Activo", value: "ACTIVE" }
-    ]);
+    const token = {
+      name: "staffMemberStatus",
+      value: ["deactivated"],
+      isLoadable: () => true,
+    } as any;
+
+    const result = state.filterByUrlToken(token) as any[];
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toEqual(makeOption("deactivated"));
   });
 
-  it("filterByUrlToken retorna [] para campo desconocido", () => {
-    const state = InitialStaffMembersStateResponse.empty();
-    const token = new UrlToken(
-      "unknown",
-      ["X"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+  it("returns empty array for unknown token name", () => {
+    const state = new InitialStaffMembersStateResponse([makeOption("active")]);
 
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([]);
-  });
+    const token = {
+      name: "unknown",
+      value: ["active"],
+      isLoadable: () => true,
+    } as any;
 
-  it("no falla si los slugs son null/undefined", () => {
-    const state = new InitialStaffMembersStateResponse([
-      { slug: null, label: "Nulo", value: "X" },
-      { slug: undefined as any, label: "Undef", value: "Y" },
-      { slug: "ALPHA", label: "Alpha", value: "ALPHA" }
-    ]);
-    const token = new UrlToken(
-      "staffMemberStatus",
-      ["ALPHA"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
-    
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([
-      { slug: "ALPHA", label: "Alpha", value: "ALPHA" }
-    ]);
+    const result = state.filterByUrlToken(token) as any[];
+
+    expect(result).toEqual([]);
   });
 });

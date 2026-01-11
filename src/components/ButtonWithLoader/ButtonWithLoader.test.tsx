@@ -1,86 +1,64 @@
-import { fireEvent,render } from "@testing-library/react";
+import { ButtonWithLoader } from "@dashboard/components/ButtonWithLoader/ButtonWithLoader";
+import { buttonMessages } from "@dashboard/intl";
+import { fireEvent,render, screen } from "@testing-library/react";
 import React from "react";
+import { useIntl } from "react-intl";
 
-import { ButtonWithLoader } from "./ButtonWithLoader";
+jest.mock("react-intl", () => {
+  const actualIntl = jest.requireActual("react-intl") as typeof import("react-intl");
 
-jest.mock("react-intl", () => ({
-  useIntl: () => ({
-    formatMessage: jest.fn(({ defaultMessage }) => defaultMessage ?? "Save"),
-  }),
-}));
+  return {
+    __esModule: true,
+    ...actualIntl,
+    useIntl: jest.fn(),
+  };
+});
 
-jest.mock("@dashboard/intl", () => ({
-  buttonMessages: {
-    save: {
-      id: "save",
-      defaultMessage: "Save",
-    },
-  },
-}));
-
-// Simples mocks passthrough para Macaw UI
-jest.mock("@saleor/macaw-ui-next", () => ({
-  Button: ({ children, ...props }: any) => <button data-test-id="button" {...props}>{children}</button>,
-  Box: ({ children, ...props }: any) => <div {...props}>{children}</div>,
-  Spinner: () => <div data-test-id="spinner">Spinner</div>,
-  sprinkles: () => "sprinkle-class",
-}));
+const mockedUseIntl = useIntl as jest.MockedFunction<typeof useIntl>;
 
 describe("ButtonWithLoader", () => {
-  it("muestra spinner y deshabilitado cuando transitionState=loading", () => {
-    const { getByTestId, getByTestId: get } = render(
-      <ButtonWithLoader transitionState="loading" onClick={jest.fn()}>
-        Guardar
-      </ButtonWithLoader>
-    );
-
-    expect(getByTestId("button-progress")).toBeInTheDocument();
-    expect(getByTestId("spinner")).toBeInTheDocument();
-
-    // El texto tiene opacidad 0 y botón deshabilitado
-    const span = get("button").querySelector("span");
-
-    expect(span).toHaveClass("sprinkle-class");
-    expect(span).toHaveTextContent("Guardar");
-    expect(get("button")).toBeDisabled();
-
-    // onClick no debe ejecutarse si el botón está en loading
-    fireEvent.click(get("button"));
-    // no hay expect aquí porque el onClick es undefined
+  beforeEach(() => {
+    mockedUseIntl.mockReturnValue({
+      formatMessage: ({ defaultMessage }: any) => defaultMessage,
+    } as any);
   });
 
-  it("muestra el texto children cuando no está loading", () => {
+  it("calls onClick when not loading and not disabled", () => {
     const onClick = jest.fn();
-    const { getByText, getByTestId } = render(
+
+    render(
       <ButtonWithLoader transitionState="default" onClick={onClick}>
-        Guardar
-      </ButtonWithLoader>
+        Click me
+      </ButtonWithLoader>,
     );
 
-    const btn = getByText("Guardar");
+    fireEvent.click(screen.getByText("Click me"));
 
-    expect(btn).toBeInTheDocument();
-    expect(getByTestId("button")).not.toBeDisabled();
-
-    fireEvent.click(getByTestId("button"));
     expect(onClick).toHaveBeenCalled();
   });
 
-  it("usa el label por defecto si no hay children", () => {
-    const { getByText } = render(
-      <ButtonWithLoader transitionState="default" onClick={jest.fn()} />
+  it("disables button and hides label when loading", () => {
+    const onClick = jest.fn();
+
+    render(
+      <ButtonWithLoader transitionState="loading" onClick={onClick} />,
     );
 
-    expect(getByText("Save")).toBeInTheDocument();
+    const button = screen.getByRole("button");
+
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("data-test-state", "loading");
+    expect(screen.getByTestId("button-progress")).toBeInTheDocument();
   });
 
-  it("button tiene data-test-state [loading] o [default] según transitionState", () => {
-    const { getByTestId, rerender } = render(
-      <ButtonWithLoader transitionState="default" onClick={jest.fn()}>Guardar</ButtonWithLoader>
-    );
+  it("uses default save label when no children are provided", () => {
+    mockedUseIntl.mockReturnValueOnce({
+      formatMessage: (msg: any) =>
+        msg === buttonMessages.save ? "Save" : msg.defaultMessage,
+    } as any);
 
-    expect(getByTestId("button")).toHaveAttribute("data-test-state", "default");
-    rerender(<ButtonWithLoader transitionState="loading" onClick={jest.fn()}>Guardar</ButtonWithLoader>);
-    expect(getByTestId("button")).toHaveAttribute("data-test-state", "loading");
+    render(<ButtonWithLoader transitionState="default" onClick={jest.fn()} />);
+
+    expect(screen.getByText("Save")).toBeInTheDocument();
   });
 });

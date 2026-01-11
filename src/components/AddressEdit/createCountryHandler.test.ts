@@ -1,28 +1,10 @@
-import { ChangeEvent } from "react";
-
-import { createCountryHandler } from "./createCountryHandler";
+import { createCountryHandler } from "@dashboard/components/AddressEdit/createCountryHandler";
 
 describe("createCountryHandler", () => {
-  it("llama a currentHandler y luego set con countryArea en blanco", () => {
+  it("calls the underlying handler and resets countryArea", () => {
     const currentHandler = jest.fn();
     const set = jest.fn();
-   const event = {
-      target: { value: "AR" },
-      currentTarget: { value: "AR" },
-      nativeEvent: {},
-      bubbles: false,
-      cancelable: false,
-      defaultPrevented: false,
-      eventPhase: 0,
-      isTrusted: true,
-      preventDefault: jest.fn(),
-      isDefaultPrevented: jest.fn(),
-      stopPropagation: jest.fn(),
-      isPropagationStopped: jest.fn(),
-      persist: jest.fn(),
-      timeStamp: Date.now(),
-      type: "change"
-    } as unknown as ChangeEvent<HTMLInputElement>;
+    const event = { target: { value: "US" } } as any;
 
     const handler = createCountryHandler(currentHandler, set);
 

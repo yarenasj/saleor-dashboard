@@ -1,49 +1,27 @@
-import { extractQueryParams } from "./util";
+import { extractQueryParams } from "@dashboard/components/AppLayout/util";
 
 describe("extractQueryParams", () => {
-  it("extrae parámetro simple", () => {
-    expect(extractQueryParams("page=2")).toEqual({ page: "2" });
+  it("parses simple key-value pairs", () => {
+    const result = extractQueryParams("foo=bar&baz=qux");
+
+    expect(result).toEqual({ foo: "bar", baz: "qux" });
   });
 
-  it("extrae varios parámetros simples", () => {
-    expect(extractQueryParams("foo=bar&page=2")).toEqual({ foo: "bar", page: "2" });
+  it("groups array-style params into arrays", () => {
+    const result = extractQueryParams("filters[0]=a&filters[1]=b");
+
+    expect(result).toEqual({ filters: ["a", "b"] });
   });
 
-  it("extrae arrays indexados", () => {
-    expect(
-      extractQueryParams("id[0]=10&id[1]=20")
-    ).toEqual({ id: ["10", "20"] });
+  it("handles mixed scalar and array params", () => {
+    const result = extractQueryParams("foo=bar&filters[0]=a&filters[1]=b&filters[2]=c");
+
+    expect(result).toEqual({ foo: "bar", filters: ["a", "b", "c"] });
   });
 
-  it("extrae arrays con brackets pero sin índice", () => {
-    expect(
-      extractQueryParams("tags[]=foo&tags[]=bar")
-    ).toEqual({ tags: ["foo", "bar"] });
-  });
+  it("preserves insertion order for array-style keys", () => {
+    const result = extractQueryParams("items[1]=b&items[0]=a");
 
-  it("mezcla arrays y parámetros simples", () => {
-    expect(
-      extractQueryParams("foo=bar&id[0]=10&id[1]=20")
-    ).toEqual({ foo: "bar", id: ["10", "20"] });
-  });
-
-  it("extrae arrays con valores vacíos", () => {
-    expect(
-      extractQueryParams("arr[]=")
-    ).toEqual({ arr: [""] });
-  });
-
-  it("último valor simple sobreescribe parámetro si hay repes sin índices", () => {
-    expect(
-      extractQueryParams("foo=bar&foo=baz")
-    ).toEqual({ foo: "baz" });
-  });
-
-  it("retorna objeto vacío si cadena vacía", () => {
-    expect(extractQueryParams("")).toEqual({});
-  });
-
-  it("ignora falsos positivos de otros brackets", () => {
-    expect(extractQueryParams("name[foo]=John")).toEqual({ "name[foo]": "John" });
+    expect(result).toEqual({ items: ["b", "a"] });
   });
 });

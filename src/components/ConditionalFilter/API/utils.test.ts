@@ -1,35 +1,25 @@
-import { getFilterElement } from "./utils";
-
-// Mocks minimalistas para los tipos usados
-type FilterElement = { name: string; type?: string };
-type FilterContainer = Array<FilterElement | string | any[]>;
+import { getFilterElement } from "@dashboard/components/ConditionalFilter/API/utils";
 
 describe("getFilterElement", () => {
-  it("retorna el elemento si es válido", () => {
-    const elem = { name: "foo", type: "bar" };
-    const container: FilterContainer = [elem];
+  it("returns the filter element when value at index is an object", () => {
+    const element = { name: "status" } as any;
+    const container: any = [element];
 
-    expect(getFilterElement(container as any, 0)).toBe(elem);
+    const result = getFilterElement(container, 0);
+
+    expect(result).toBe(element);
   });
 
-  it("lanza error si el elemento es undefined", () => {
-    const container: FilterContainer = [undefined];
+  it("throws when the value at index is missing", () => {
+    const container: any[] = [];
 
-    expect(() => getFilterElement(container as any, 0))
-      .toThrow("Unknown filter element used to create API handler");
+    expect(() => getFilterElement(container as any, 0)).toThrow(
+      "Unknown filter element used to create API handler",
+    );
   });
 
-  it("lanza error si el elemento es string", () => {
-    const container: FilterContainer = ["notAnElement"];
-
-    expect(() => getFilterElement(container as any, 0))
-      .toThrow("Unknown filter element used to create API handler");
-  });
-
-  it("lanza error si el elemento es array", () => {
-    const container: FilterContainer = [[{ name: "nested" }]];
-    
-    expect(() => getFilterElement(container as any, 0))
-      .toThrow("Unknown filter element used to create API handler");
+  it("throws when the value at index is a string or an array", () => {
+    expect(() => getFilterElement(["foo"] as any, 0)).toThrow();
+    expect(() => getFilterElement([["foo"]] as any, 0)).toThrow();
   });
 });

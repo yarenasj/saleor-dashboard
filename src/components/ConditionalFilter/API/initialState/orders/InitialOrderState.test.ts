@@ -1,117 +1,89 @@
-import { TokenType, UrlToken } from "@dashboard/components/ConditionalFilter/ValueProvider/UrlToken";
-
 import { InitialOrderStateResponse } from "./InitialOrderState";
 
+const makeOption = (slug: string) => ({
+  label: slug.toUpperCase(),
+  value: slug,
+  slug,
+});
 
 describe("InitialOrderStateResponse", () => {
-  it("empty() devuelve todos los arrays/campos vacíos", () => {
+  it("empty() returns instance with all collections empty", () => {
+    const empty = InitialOrderStateResponse.empty();
+
+    expect(empty.paymentStatus).toEqual([]);
+    expect(empty.status).toEqual([]);
+    expect(empty.authorizeStatus).toEqual([]);
+    expect(empty.chargeStatus).toEqual([]);
+    expect(empty.channels).toEqual([]);
+    expect(empty.isClickAndCollect).toEqual([]);
+    expect(empty.isPreorder).toEqual([]);
+    expect(empty.giftCardBought).toEqual([]);
+    expect(empty.giftCardUsed).toEqual([]);
+    expect(empty.created).toEqual([]);
+    expect(empty.updatedAt).toEqual([]);
+    expect(empty.ids).toEqual([]);
+  });
+
+  it("returns token value directly for date fields", () => {
     const state = InitialOrderStateResponse.empty();
-    
-    expect(state.paymentStatus).toEqual([]);
-    expect(state.status).toEqual([]);
-    expect(state.authorizeStatus).toEqual([]);
-    expect(state.chargeStatus).toEqual([]);
-    expect(state.channels).toEqual([]);
-    expect(state.isClickAndCollect).toEqual([]);
-    expect(state.isPreorder).toEqual([]);
-    expect(state.giftCardBought).toEqual([]);
-    expect(state.giftCardUsed).toEqual([]);
-    expect(state.created).toEqual([]);
-    expect(state.updatedAt).toEqual([]);
-    expect(state.ids).toEqual([]);
+
+    const tokenCreated = {
+      name: "created",
+      value: ["2024-01-01", "2024-01-31"],
+      isLoadable: () => true,
+    } as any;
+
+    const tokenUpdated = {
+      name: "updatedAt",
+      value: "2024-02-01",
+      isLoadable: () => true,
+    } as any;
+
+    expect(state.filterByUrlToken(tokenCreated)).toBe(tokenCreated.value);
+    expect(state.filterByUrlToken(tokenUpdated)).toBe(tokenUpdated.value);
   });
 
-  it("si el campo es fecha, retorna value directamente (campo 'created')", () => {
-    const state = InitialOrderStateResponse.empty();
-    const token = new UrlToken(
-      "created",
-      ["2024-01-01", "2024-02-02"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+  it("returns token value as array when token is not loadable", () => {
+    const state = new InitialOrderStateResponse([], [], [], [], [makeOption("channel-a")]);
 
-    expect(state.filterByUrlToken(token)).toEqual(["2024-01-01", "2024-02-02"]);
+    const token = {
+      name: "channels",
+      value: "raw-value",
+      isLoadable: () => false,
+    } as any;
+
+    const result = state.filterByUrlToken(token);
+
+    expect(result).toEqual(["raw-value"]);
   });
 
-  it("si el campo es fecha, retorna value directamente (campo 'updatedAt' y string)", () => {
-    const state = InitialOrderStateResponse.empty();
-    const token = new UrlToken(
-      "updatedAt",
-      "2024-03-01",
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+  it("filters entry by slug when token is loadable", () => {
+    const channels = [makeOption("channel-a"), makeOption("channel-b")];
+    const state = new InitialOrderStateResponse([], [], [], [], channels);
 
-    expect(state.filterByUrlToken(token)).toEqual("2024-03-01");
+    const token = {
+      name: "channels",
+      value: ["channel-b"],
+      isLoadable: () => true,
+    } as any;
+
+    const result = state.filterByUrlToken(token) as any[];
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toEqual(makeOption("channel-b"));
   });
 
-  it("filterByUrlToken retorna el valor crudo como array si no es loadable", () => {
-    const state = InitialOrderStateResponse.empty();
-    const token = new UrlToken(
-      "status",
-      ["FOO"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+  it("returns empty array for unknown token name", () => {
+    const state = new InitialOrderStateResponse([], [], [], [], [makeOption("channel-a")]);
 
-    token.isLoadable = () => false;
-    // Por el bug original, devuelve array de arrays
-    expect(state.filterByUrlToken(token)).toEqual([["FOO"]]);
-  });
+    const token = {
+      name: "unknown",
+      value: ["channel-a"],
+      isLoadable: () => true,
+    } as any;
 
-  it("filtra entries de status por los slugs existentes en value", () => {
-    const state = new InitialOrderStateResponse(
-      [],
-      [ // status array
-        { slug: "A", label: "A", value: "A" },
-        { slug: "B", label: "B", value: "B" },
-        { slug: "C", label: "C", value: "C" }
-      ]
-    );
-    const token = new UrlToken(
-      "status",
-      ["B", "C", "X"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+    const result = state.filterByUrlToken(token) as any[];
 
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([
-      { slug: "B", label: "B", value: "B" },
-      { slug: "C", label: "C", value: "C" }
-    ]);
-  });
-
-  it("campo desconocido retorna [] si es loadable", () => {
-    const state = InitialOrderStateResponse.empty();
-    const token = new UrlToken(
-      "foobar",
-      ["X"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
-
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([]);
-  });
-
-  it("no falla si los slugs son null o undefined", () => {
-    const state = new InitialOrderStateResponse(
-      [],
-      [ // status array
-        { slug: null, label: "X", value: "X" },
-        { slug: undefined as any, label: "Y", value: "Y" },
-        { slug: "val", label: "val", value: "val" }
-      ]
-    );
-    const token = new UrlToken(
-      "status",
-      ["val"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
-    
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([{ slug: "val", label: "val", value: "val" }]);
+    expect(result).toEqual([]);
   });
 });

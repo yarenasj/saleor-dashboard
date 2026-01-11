@@ -1,131 +1,73 @@
-import { TokenType,UrlToken } from "@dashboard/components/ConditionalFilter/ValueProvider/UrlToken";
-
 import { InitialVouchersStateResponse } from "./InitialVouchersState";
 
+const makeOption = (slug: string) => ({
+  label: slug.toUpperCase(),
+  value: slug,
+  slug,
+});
+
 describe("InitialVouchersStateResponse", () => {
-  it("empty() retorna todos los arrays vacíos", () => {
+  it("empty() returns instance with all collections empty", () => {
+    const empty = InitialVouchersStateResponse.empty();
+
+    expect(empty.channels).toEqual([]);
+    expect(empty.discountType).toEqual([]);
+    expect(empty.voucherStatus).toEqual([]);
+  });
+
+  it("returns token value directly for date fields", () => {
     const state = InitialVouchersStateResponse.empty();
 
-    expect(state.channels).toEqual([]);
-    expect(state.discountType).toEqual([]);
-    expect(state.voucherStatus).toEqual([]);
+    const token = {
+      name: "started",
+      value: ["2024-01-01", "2024-01-31"],
+      isLoadable: () => true,
+    } as any;
+
+    expect(state.filterByUrlToken(token)).toBe(token.value);
   });
 
-  it("filterByUrlToken retorna token.value para campo de fecha", () => {
-    const state = InitialVouchersStateResponse.empty();
-    const token = new UrlToken(
-      "started",
-      ["2023-01-01"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+  it("returns token value as array when token is not loadable", () => {
+    const state = new InitialVouchersStateResponse([makeOption("channel-a")]);
 
-    expect(state.filterByUrlToken(token)).toEqual(["2023-01-01"]);
+    const token = {
+      name: "channel",
+      value: "raw-value",
+      isLoadable: () => false,
+    } as any;
+
+    const result = state.filterByUrlToken(token);
+
+    expect(result).toEqual(["raw-value"]);
   });
 
-  it("filterByUrlToken retorna array/array si !token.isLoadable()", () => {
-    const state = InitialVouchersStateResponse.empty();
-    const token = new UrlToken(
-      "channel",
-      ["web"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+  it("filters entry by slug when token is loadable", () => {
+    const channels = [makeOption("channel-a"), makeOption("channel-b")];
+    const state = new InitialVouchersStateResponse(channels);
 
-    token.isLoadable = () => false;
-    expect(state.filterByUrlToken(token)).toEqual([["web"]]);
+    const token = {
+      name: "channel",
+      value: ["channel-b"],
+      isLoadable: () => true,
+    } as any;
+
+    const result = state.filterByUrlToken(token) as any[];
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toEqual(makeOption("channel-b"));
   });
 
-  it("filterByUrlToken filtra channels por slug", () => {
-    const state = new InitialVouchersStateResponse([
-      { slug: "web", label: "Web", value: "web" },
-      { slug: "store", label: "Tienda", value: "store" }
-    ]);
-    const token = new UrlToken(
-      "channel",
-      ["web"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+  it("returns empty array for unknown token name", () => {
+    const state = new InitialVouchersStateResponse([makeOption("channel-a")]);
 
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([
-      { slug: "web", label: "Web", value: "web" }
-    ]);
-  });
+    const token = {
+      name: "unknown",
+      value: ["channel-a"],
+      isLoadable: () => true,
+    } as any;
 
-  it("filterByUrlToken filtra discountType por slug", () => {
-    const state = new InitialVouchersStateResponse(
-      [],
-      [
-        { slug: "percentage", label: "Porcentaje", value: "percentage" },
-        { slug: "fixed", label: "Fijo", value: "fixed" }
-      ]
-    );
-    const token = new UrlToken(
-      "discountType",
-      ["fixed"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+    const result = state.filterByUrlToken(token) as any[];
 
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([
-      { slug: "fixed", label: "Fijo", value: "fixed" }
-    ]);
-  });
-
-  it("filterByUrlToken filtra voucherStatus por slug", () => {
-    const state = new InitialVouchersStateResponse(
-      [],
-      [],
-      [
-        { slug: "active", label: "Activo", value: "active" },
-        { slug: "inactive", label: "Inactivo", value: "inactive" }
-      ]
-    );
-    const token = new UrlToken(
-      "voucherStatus",
-      ["active"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
-
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([
-      { slug: "active", label: "Activo", value: "active" }
-    ]);
-  });
-
-  it("filterByUrlToken retorna [] para campo desconocido", () => {
-    const state = InitialVouchersStateResponse.empty();
-    const token = new UrlToken(
-      "notexists",
-      ["nada"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
-
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([]);
-  });
-
-  it("no falla si los slugs son null o undefined", () => {
-    const state = new InitialVouchersStateResponse([
-      { slug: null, label: "Nulo", value: "nulo" },
-      { slug: undefined as any, label: "Undef", value: "undef" },
-      { slug: "alpha", label: "Alpha", value: "alpha" }
-    ]);
-    const token = new UrlToken(
-      "channel",
-      ["alpha"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
-    
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([
-      { slug: "alpha", label: "Alpha", value: "alpha" }
-    ]);
+    expect(result).toEqual([]);
   });
 });

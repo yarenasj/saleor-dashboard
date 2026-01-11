@@ -1,3 +1,6 @@
+import { ApolloQueryResult } from "@apollo/client";
+
+import { ItemOption } from "../../FilterElement/ConditionValue";
 import {
   createInitialAttributeState,
   createInitialCollectionState,
@@ -8,188 +11,244 @@ import {
   mergeInitialProductsStateReferenceAttributes,
 } from "./helpers";
 
-// --- Mocks ---
-jest.mock("../Handler", () => ({
-  createOptionsFromAPI: jest.fn((edges: any[]) =>
-    edges.map((edge: any) => ({
-      label: edge.node?.name ?? edge.node?.label ?? "",
-      value: edge.node?.value ?? edge.node?.id ?? "",
-      slug: edge.node?.slug ?? ""
-    }))
-  )
-}));
-
 jest.mock("../../constants", () => ({
-  createBooleanOptions: jest.fn(() => [{ label: "Yes", value: "true", slug: "true" }, { label: "No", value: "false", slug: "false" }])
+  createBooleanOptions: jest.fn(() => [
+    { label: "Yes", value: "true", slug: "true" },
+    { label: "No", value: "false", slug: "false" },
+  ]),
 }));
 
-// --- createInitialProductStateFromData ---
-describe("createInitialProductStateFromData", () => {
-  it("construye el channel filtrado", () => {
-    const mockData = [
-      {
-        data: {
-          channels: [
-            { id: "1", name: "Can1", slug: "s1" },
-            { id: "2", name: "Can2", slug: "s2" }
-          ]
-        }
-      }
-    ] as any;
-    const result = createInitialProductStateFromData(mockData, ["s2"]);
+jest.mock("../Handler", () => ({
+  createOptionsFromAPI: (edges: any[]) =>
+    edges.map(edge => ({
+      label: edge.node.name,
+      value: edge.node.id,
+      slug: edge.node.slug,
+    })),
+}));
 
-    expect(result.channel).toEqual([{ label: "Can2", value: "2", slug: "s2" }]);
-  });
+describe("helpers initialState", () => {
+  it("createInitialProductStateFromData builds product state from mixed queries", () => {
+    const channelQuery = {
+      data: {
+        channels: [
+          { id: "1", name: "Channel A", slug: "channel-a" },
+          { id: "2", name: "Channel B", slug: "channel-b" },
+        ],
+      },
+    } as ApolloQueryResult<any>;
 
-  it("construye collection y category usando createOptionsFromAPI", () => {
-    const mockData = [
-      { data: { collections: { edges: [{ node: { name: "Col", id: "3", slug: "sc" } }] } } },
-      { data: { categories: { edges: [{ node: { name: "Cat", id: "4", slug: "s4" } }] } } }
-    ] as any;
-    const result = createInitialProductStateFromData(mockData, []);
+    const collectionsQuery = {
+      data: {
+        collections: {
+          edges: [
+            { node: { id: "c1", name: "Col 1", slug: "col-1" } },
+          ],
+        },
+      },
+    } as ApolloQueryResult<any>;
 
-    expect(result.collection[0]).toMatchObject({ label: "Col", value: "3", slug: "sc" });
-    expect(result.category[0]).toMatchObject({ label: "Cat", value: "4", slug: "s4" });
-  });
+    const categoriesQuery = {
+      data: {
+        categories: {
+          edges: [
+            { node: { id: "cat1", name: "Cat 1", slug: "cat-1" } },
+          ],
+        },
+      },
+    } as ApolloQueryResult<any>;
 
-  it("construye atributos (BOOLEAN y NO BOOLEAN)", () => {
-    const mockData = [{
+    const productTypesQuery = {
+      data: {
+        productTypes: {
+          edges: [
+            { node: { id: "pt1", name: "PT 1", slug: "pt-1" } },
+          ],
+        },
+      },
+    } as ApolloQueryResult<any>;
+
+    const attributesQuery = {
       data: {
         attributes: {
           edges: [
             {
               node: {
-                slug: "attr1",
-                id: "id1",
-                name: "Atributo",
-                inputType: "BOOLEAN",
-                choices: { edges: [] },
-              }
-            },
-            {
-              node: {
-                slug: "attr2",
-                id: "id2",
-                name: "Otro",
+                id: "attr1",
+                name: "Attr",
+                slug: "attr",
                 inputType: "DROPDOWN",
-                choices: { edges: [{ node: { label: "A", value: "a", slug: "sA" } }] },
-              }
-            }
-          ]
-        }
-      }
-    }] as any;
-    const result = createInitialProductStateFromData(mockData, []);
+                choices: {
+                  edges: [
+                    { node: { id: "v1", name: "V1", slug: "v1" } },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      },
+    } as ApolloQueryResult<any>;
 
-    expect(result.attribute.attr1.inputType).toBe("BOOLEAN");
-    expect(result.attribute.attr2.inputType).toBe("DROPDOWN");
-    expect(result.attribute.attr2.choices[0]).toMatchObject({ label: "A", value: "a", slug: "sA" });
+    const result = createInitialProductStateFromData(
+      [channelQuery, collectionsQuery, categoriesQuery, productTypesQuery, attributesQuery],
+      ["channel-a"],
+    );
+
+    expect(result.channel).toEqual([
+      { label: "Channel A", value: "1", slug: "channel-a" },
+    ]);
+    expect(result.collection[0]).toEqual({
+      label: "Col 1",
+      value: "c1",
+      slug: "col-1",
+    });
+    expect(result.category[0]).toEqual({
+      label: "Cat 1",
+      value: "cat1",
+      slug: "cat-1",
+    });
+    expect(result.productType[0]).toEqual({
+      label: "PT 1",
+      value: "pt1",
+      slug: "pt-1",
+    });
+    expect(result.attribute["attr"]).toBeDefined();
+    expect(result.attribute["attr"].choices[0]).toEqual({
+      label: "V1",
+      value: "v1",
+      slug: "v1",
+    });
   });
-});
 
-// --- mergeInitialProductsStateReferenceAttributes ---
-describe("mergeInitialProductsStateReferenceAttributes", () => {
-  it("hace merge de choices en atributo si existe el slug", () => {
+  it("mergeInitialProductsStateReferenceAttributes overrides choices for existing attributes", () => {
     const initialState = {
+      channel: [],
+      collection: [],
+      category: [],
+      productType: [],
+      isAvailable: [],
+      isPublished: [],
+      isVisibleInListing: [],
+      hasCategory: [],
+      giftCard: [],
       attribute: {
-        refTest: {
+        ref: {
           choices: [],
-          slug: "refTest",
-          value: "val",
-          label: "refTest",
-          inputType: "REFERENCE"
-        }
-      }
+          slug: "ref",
+          value: "ref-id",
+          label: "Ref",
+          inputType: "REFERENCE",
+        },
+      },
     } as any;
-    const refChoices = [{ slug: "refTest", itemOptions: [{ label: "Opt", value: "1", slug: "1" }] }];
-    const merged = mergeInitialProductsStateReferenceAttributes(initialState, refChoices);
 
-    expect(merged.attribute.refTest.choices).toMatchObject([{ label: "Opt", value: "1", slug: "1" }]);
+    const refChoices: { slug: string; itemOptions: ItemOption[] }[] = [
+      {
+        slug: "ref",
+        itemOptions: [
+          { label: "P1", value: "p1", slug: "p1" } as ItemOption,
+        ],
+      },
+    ];
+
+    const result = mergeInitialProductsStateReferenceAttributes(initialState, refChoices);
+
+    expect(result.attribute.ref.choices).toEqual([
+      { label: "P1", value: "p1", slug: "p1" },
+    ]);
   });
 
-  it("no rompe si el slug no está en attribute", () => {
-    const initialState = { attribute: {} } as any;
-
-    expect(() => mergeInitialProductsStateReferenceAttributes(initialState, [{ slug: "no", itemOptions: [] }])).not.toThrow();
-  });
-});
-
-// --- createInitialOrderState ---
-describe("createInitialOrderState", () => {
-  it("carga channels del query", () => {
-    const mockData = [{
+  it("createInitialOrderState maps channels and keeps boolean defaults", () => {
+    const query = {
       data: {
         channels: [
-          { id: "1", name: "Canal1", slug: "slug1" }
-        ]
-      }
-    }] as any;
-    const result = createInitialOrderState(mockData);
+          { id: "1", name: "Channel A", slug: "channel-a" },
+        ],
+      },
+    } as ApolloQueryResult<any>;
 
-    expect(result.channels[0]).toMatchObject({ label: "Canal1", value: "1", slug: "slug1" });
+    const result = createInitialOrderState([query as any]);
+
+    expect(result.channels).toEqual([
+      { label: "Channel A", value: "1", slug: "channel-a" },
+    ]);
+    expect(Array.isArray(result.isClickAndCollect)).toBe(true);
+    expect(Array.isArray(result.isPreorder)).toBe(true);
   });
-});
 
-// --- createInitialVoucherState ---
-describe("createInitialVoucherState", () => {
-  it("carga channels del query", () => {
-    const mockData = [{
+  it("createInitialVoucherState maps channels", () => {
+    const query = {
       data: {
         channels: [
-          { id: "2", name: "Canal2", slug: "slug2" }
-        ]
-      }
-    }] as any;
-    const result = createInitialVoucherState(mockData);
+          { id: "1", name: "Channel A", slug: "channel-a" },
+        ],
+      },
+    } as ApolloQueryResult<any>;
 
-    expect(result.channels[0]).toMatchObject({ label: "Canal2", value: "2", slug: "slug2" });
+    const result = createInitialVoucherState([query as any]);
+
+    expect(result.channels).toEqual([
+      { label: "Channel A", value: "1", slug: "channel-a" },
+    ]);
+    expect(result.discountType).toEqual([]);
+    expect(result.voucherStatus).toEqual([]);
   });
-});
 
-// --- createInitialPageState ---
-describe("createInitialPageState", () => {
-  it("carga pageTypes del query", () => {
-    const mockData = [{
+  it("createInitialPageState maps pageTypes using createOptionsFromAPI", () => {
+    const query = {
       data: {
         pageTypes: {
-          edges: [{ node: { name: "PagetypeA", id: "9", slug: "sl9" } }]
-        }
-      }
-    }] as any;
-    const result = createInitialPageState(mockData);
+          edges: [
+            { node: { id: "pt1", name: "Page Type", slug: "page-type" } },
+          ],
+        },
+      },
+    } as ApolloQueryResult<any>;
 
-    expect(result.pageTypes[0]).toMatchObject({ label: "PagetypeA", value: "9", slug: "sl9" });
+    const result = createInitialPageState([query as any]);
+
+    expect(result.pageTypes).toEqual([
+      { label: "Page Type", value: "pt1", slug: "page-type" },
+    ]);
   });
-});
 
-// --- createInitialCollectionState ---
-describe("createInitialCollectionState", () => {
-  it("carga channel filtrado según slugs", () => {
-    const mockData = [{
+  it("createInitialCollectionState maps channel filtered by slug and sets booleans", () => {
+    const query = {
       data: {
         channels: [
-          { id: "4", name: "C4", slug: "slug1" }
-        ]
-      }
-    }] as any;
-    const result = createInitialCollectionState(mockData, ["slug1"]);
+          { id: "1", name: "Channel A", slug: "channel-a" },
+          { id: "2", name: "Channel B", slug: "channel-b" },
+        ],
+      },
+    } as ApolloQueryResult<any>;
 
-    expect(result.channel[0]).toMatchObject({ label: "C4", value: "4", slug: "slug1" });
+    const result = createInitialCollectionState([query as any], ["channel-b"]);
+
+    expect(result.channel).toEqual([
+      { label: "Channel B", value: "2", slug: "channel-b" },
+    ]);
+    expect(Array.isArray(result.published)).toBe(true);
+    expect(result.metadata).toEqual([]);
   });
-});
 
-// --- createInitialAttributeState ---
-describe("createInitialAttributeState", () => {
-  it("carga channels del query", () => {
-    const mockData = [{
+  it("createInitialAttributeState maps channels and boolean flags", () => {
+    const query = {
       data: {
         channels: [
-          { id: "3", name: "Canal3", slug: "slug3" }
-        ]
-      }
-    }] as any;
-    const result = createInitialAttributeState(mockData);
-    
-    expect(result.channels[0]).toMatchObject({ label: "Canal3", value: "3", slug: "slug3" });
+          { id: "1", name: "Channel A", slug: "channel-a" },
+        ],
+      },
+    } as ApolloQueryResult<any>;
+
+    const result = createInitialAttributeState([query as any]);
+
+    expect(result.channels).toEqual([
+      { label: "Channel A", value: "1", slug: "channel-a" },
+    ]);
+    expect(Array.isArray(result.filterableInStorefront)).toBe(true);
+    expect(Array.isArray(result.isVariantOnly)).toBe(true);
+    expect(Array.isArray(result.valueRequired)).toBe(true);
+    expect(Array.isArray(result.visibleInStorefront)).toBe(true);
   });
 });

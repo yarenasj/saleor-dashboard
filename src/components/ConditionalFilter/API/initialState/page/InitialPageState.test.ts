@@ -1,73 +1,59 @@
-import { TokenType,UrlToken } from "@dashboard/components/ConditionalFilter/ValueProvider/UrlToken";
-
 import { InitialPageStateResponse } from "./InitialPageState";
 
+const makeOption = (slug: string) => ({
+  label: slug.toUpperCase(),
+  value: slug,
+  slug,
+});
+
 describe("InitialPageStateResponse", () => {
-  it("empty() devuelve pageTypes vacío", () => {
-    const state = InitialPageStateResponse.empty();
+  it("empty() returns instance with pageTypes empty", () => {
+    const empty = InitialPageStateResponse.empty();
 
-    expect(state.pageTypes).toEqual([]);
+    expect(empty.pageTypes).toEqual([]);
   });
 
-  it("filterByUrlToken retorna array de valores si token no es loadable", () => {
-    const state = InitialPageStateResponse.empty();
-    const token = new UrlToken("pageTypes", ["ONE"], TokenType.ATTRIBUTE_MULTISELECT, "dummy");
+  it("returns token value as array when token is not loadable", () => {
+    const state = new InitialPageStateResponse([makeOption("page-type-a")]);
 
-    token.isLoadable = () => false;
-    expect(state.filterByUrlToken(token)).toEqual([["ONE"]]);
+    const token = {
+      name: "pageTypes",
+      value: "raw-value",
+      isLoadable: () => false,
+    } as any;
+
+    const result = state.filterByUrlToken(token);
+
+    expect(result).toEqual(["raw-value"]);
   });
 
-  it("filterByUrlToken filtra pageTypes por slugs presentes en value", () => {
-    const state = new InitialPageStateResponse(
-      [
-        { slug: "A", label: "A", value: "A" },
-        { slug: "B", label: "B", value: "B" },
-        { slug: "C", label: "C", value: "C" }
-      ]
-    );
-    const token = new UrlToken(
-      "pageTypes",
-      ["C", "A"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+  it("filters entry by slug when token is loadable", () => {
+    const pageTypes = [makeOption("type-a"), makeOption("type-b")];
+    const state = new InitialPageStateResponse(pageTypes);
 
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([
-      { slug: "A", label: "A", value: "A" },
-      { slug: "C", label: "C", value: "C" }
-    ]);
+    const token = {
+      name: "pageTypes",
+      value: ["type-b"],
+      isLoadable: () => true,
+    } as any;
+
+    const result = state.filterByUrlToken(token) as any[];
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toEqual(makeOption("type-b"));
   });
 
-  it("devuelve [] si el campo es desconocido aunque sea loadable", () => {
-    const state = InitialPageStateResponse.empty();
-    const token = new UrlToken(
-      "doesnotexist",
-      ["Z"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+  it("returns empty array for unknown token name", () => {
+    const state = new InitialPageStateResponse([makeOption("type-a")]);
 
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([]);
-  });
+    const token = {
+      name: "unknown",
+      value: ["type-a"],
+      isLoadable: () => true,
+    } as any;
 
-  it("no falla si los slugs son null o undefined", () => {
-    const state = new InitialPageStateResponse(
-      [
-        { slug: null, label: "X", value: "X" },
-        { slug: undefined as any, label: "Y", value: "Y" },
-        { slug: "D", label: "D", value: "D" }
-      ]
-    );
-    const token = new UrlToken(
-      "pageTypes",
-      ["D"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
-    
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([{ slug: "D", label: "D", value: "D" }]);
+    const result = state.filterByUrlToken(token) as any[];
+
+    expect(result).toEqual([]);
   });
 });

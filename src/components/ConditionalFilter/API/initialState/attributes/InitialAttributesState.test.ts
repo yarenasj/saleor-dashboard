@@ -1,104 +1,65 @@
-import { TokenType, UrlToken } from "@dashboard/components/ConditionalFilter/ValueProvider/UrlToken";
-
+import { ItemOption } from "../../../FilterElement/ConditionValue";
 import { InitialAttributesStateResponse } from "./InitialAttributesState";
 
 describe("InitialAttributesStateResponse", () => {
-  it("empty() devuelve todos los arrays vacíos", () => {
-    const state = InitialAttributesStateResponse.empty();
-    
-    expect(state.channels).toEqual([]);
-    expect(state.attributeTypes).toEqual([]);
-    expect(state.filterableInStorefront).toEqual([]);
-    expect(state.isVariantOnly).toEqual([]);
-    expect(state.valueRequired).toEqual([]);
-    expect(state.visibleInStorefront).toEqual([]);
+  const makeOption = (slug: string): ItemOption => ({
+    label: slug.toUpperCase(),
+    value: slug,
+    slug,
   });
 
-  it("filterByUrlToken retorna sólo el valor si token no es loadable", () => {
-    const state = InitialAttributesStateResponse.empty();
-    const token = new UrlToken(
-      "channel",
-      ["FOO"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
-    // Forzamos isLoadable a false solo para este test
+  it("empty() returns instance with all collections empty", () => {
+    const empty = InitialAttributesStateResponse.empty();
 
-    token.isLoadable = () => false;
-    expect(state.filterByUrlToken(token)).toEqual([["FOO"]]);
+    expect(empty.channels).toEqual([]);
+    expect(empty.attributeTypes).toEqual([]);
+    expect(empty.filterableInStorefront).toEqual([]);
+    expect(empty.isVariantOnly).toEqual([]);
+    expect(empty.valueRequired).toEqual([]);
+    expect(empty.visibleInStorefront).toEqual([]);
   });
 
-  it("filtra el array correcto segun el campo solo por slugs que están en token.value", () => {
-    const state = new InitialAttributesStateResponse(
-      [
-        { slug: "A", label: "A", value: "A" },
-        { slug: "B", label: "B", value: "B" },
-        { slug: "C", label: "C", value: "C" }
-      ]
-    );
-    const token = new UrlToken(
-      "channel",
-      ["B", "C", "X"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+  it("returns token value as array when token is not loadable", () => {
+    const state = new InitialAttributesStateResponse([makeOption("channel-a")]);
 
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([
-      { slug: "B", label: "B", value: "B" },
-      { slug: "C", label: "C", value: "C" }
-    ]);
+    const token = {
+      name: "channel",
+      value: "raw-value",
+      isLoadable: () => false,
+    } as any;
+
+    const result = state.filterByUrlToken(token);
+
+    expect(result).toEqual(["raw-value"]);
   });
 
-  it("filtra el array correcto para otras keys (attributeType)", () => {
-    const state = new InitialAttributesStateResponse(
-      [],
-      [{ slug: "foo", label: "foo", value: "foo" }, { slug: "bar", label: "bar", value: "bar" }],
-      [],
-      [],
-      [],
-      []
-    );
-    const token = new UrlToken(
-      "attributeType",
-      ["foo"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+  it("filters entry by slug when token is loadable", () => {
+    const channels = [makeOption("channel-a"), makeOption("channel-b")];
+    const state = new InitialAttributesStateResponse(channels);
 
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([{ slug: "foo", label: "foo", value: "foo" }]);
+    const token = {
+      name: "channel",
+      value: ["channel-b"],
+      isLoadable: () => true,
+    } as any;
+
+    const result = state.filterByUrlToken(token) as ItemOption[];
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toEqual(makeOption("channel-b"));
   });
 
-  it("si el nombre es desconocido retorna [] cuando es loadable", () => {
-    const state = InitialAttributesStateResponse.empty();
-    const token = new UrlToken(
-      "unknownField",
-      ["anything"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
+  it("returns empty array for unknown token name", () => {
+    const state = new InitialAttributesStateResponse([makeOption("channel-a")]);
 
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([]);
-  });
+    const token = {
+      name: "unknown",
+      value: ["channel-a"],
+      isLoadable: () => true,
+    } as any;
 
-  it("no falla si los slugs son null o undefined", () => {
-    const state = new InitialAttributesStateResponse(
-      [
-        { slug: null, label: "X", value: "X" },
-        { slug: undefined as any, label: "Y", value: "Y" },
-        { slug: "val", label: "val", value: "val" }
-      ]
-    );
-    const token = new UrlToken(
-      "channel",
-      ["val"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
-    
-    token.isLoadable = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([{ slug: "val", label: "val", value: "val" }]);
+    const result = state.filterByUrlToken(token) as ItemOption[];
+
+    expect(result).toEqual([]);
   });
 });

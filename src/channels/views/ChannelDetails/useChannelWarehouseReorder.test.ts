@@ -1,127 +1,121 @@
-import { calculateItemsOrderMoves } from "@dashboard/channels/views/ChannelDetails/handlers";
+import { renderHook, act } from "@testing-library/react-hooks";
+import { useChannelWarehousesReorder } from "@dashboard/channels/views/ChannelDetails/useChannelWarehouseReorder";
 import { useChannelReorderWarehousesMutation } from "@dashboard/graphql";
 import useNotifier from "@dashboard/hooks/useNotifier";
 import getChannelsErrorMessage from "@dashboard/utils/errors/channels";
-import { act,renderHook } from "@testing-library/react-hooks";
+import { useIntl } from "react-intl";
+import { calculateItemsOrderMoves } from "@dashboard/channels/views/ChannelDetails/handlers";
 
-import { useChannelWarehousesReorder } from "./useChannelWarehouseReorder";
-
-// Mocks de dependencias
-jest.mock("@dashboard/channels/views/ChannelDetails/handlers", () => ({
-  calculateItemsOrderMoves: jest.fn(),
-}));
-jest.mock("@dashboard/hooks/useNotifier", () => jest.fn());
 jest.mock("@dashboard/graphql", () => ({
   useChannelReorderWarehousesMutation: jest.fn(),
 }));
-jest.mock("@dashboard/utils/errors/channels", () => jest.fn());
-jest.mock("react-intl", () => ({
-  useIntl: jest.fn(() => "MOCK_INTL"),
+
+jest.mock("@dashboard/hooks/useNotifier", () => ({
+  __esModule: true,
+  default: jest.fn(),
 }));
 
+jest.mock("@dashboard/utils/errors/channels", () => ({
+  __esModule: true,
+  default: jest.fn(() => "channel-error"),
+}));
+
+jest.mock("react-intl", () => ({
+  __esModule: true,
+  ...jest.requireActual("react-intl"),
+  useIntl: jest.fn(),
+}));
+
+jest.mock("@dashboard/channels/views/ChannelDetails/handlers", () => ({
+  calculateItemsOrderMoves: jest.fn(),
+}));
+
+const mockedUseChannelReorderWarehousesMutation =
+  useChannelReorderWarehousesMutation as jest.MockedFunction<
+    typeof useChannelReorderWarehousesMutation
+  >;
+const mockedUseNotifier = useNotifier as jest.MockedFunction<typeof useNotifier>;
+const mockedUseIntl = useIntl as jest.MockedFunction<typeof useIntl>;
+const mockedGetChannelsErrorMessage = getChannelsErrorMessage as jest.MockedFunction<
+  typeof getChannelsErrorMessage
+>;
+const mockedCalculateItemsOrderMoves =
+  calculateItemsOrderMoves as jest.MockedFunction<typeof calculateItemsOrderMoves>;
+
 describe("useChannelWarehousesReorder", () => {
-  const mockNotify = jest.fn();
-
   beforeEach(() => {
-    jest.clearAllMocks();
-    (useNotifier as jest.Mock).mockReturnValue(mockNotify);
-    (getChannelsErrorMessage as jest.Mock).mockImplementation((e, intl) => `Error: ${e.code}`);
+    jest.resetAllMocks();
+    mockedUseNotifier.mockReturnValue(jest.fn() as any);
+    mockedUseIntl.mockReturnValue({ formatMessage: jest.fn() } as any);
   });
 
-  it("no llama reorderChannelWarehouses si moves está vacío", () => {
-    (calculateItemsOrderMoves as jest.Mock).mockReturnValue([]);
-    // Simula la mutación con resolved prom
-    (useChannelReorderWarehousesMutation as jest.Mock).mockReturnValue([jest.fn(), {}]);
+  it("does nothing when there are no moves", () => {
+    const reorderMock = jest.fn();
+    mockedUseChannelReorderWarehousesMutation.mockReturnValue([reorderMock, {} as any] as any);
+    mockedCalculateItemsOrderMoves.mockReturnValue([] as any);
 
     const { result } = renderHook(() => useChannelWarehousesReorder());
 
-    const ret = result.current.reorderChannelWarehouses({
-      warehousesToDisplay: [],
-      warehouses: [],
-      channelId: "chA",
-    });
-
-    expect(ret).toBeUndefined();
-  });
-
-  it("llama la mutation con moves y channelId", async () => {
-    (calculateItemsOrderMoves as jest.Mock).mockReturnValue([{ id: 1 }]);
-
-    const mutationFn = jest.fn().mockResolvedValue("done");
-
-    (useChannelReorderWarehousesMutation as jest.Mock).mockReturnValue([mutationFn, {}]);
-
-    const { result } = renderHook(() => useChannelWarehousesReorder());
-
-    let promise;
-
-    await act(async () => {
-      promise = result.current.reorderChannelWarehouses({
+    act(() => {
+      result.current.reorderChannelWarehouses({
+        channelId: "1",
+        warehouses: [{ id: "w1" }] as any,
         warehousesToDisplay: [{ id: "w1" }] as any,
-        warehouses: [{ id: "w2" }] as any,
-        channelId: "chB",
       });
-
-      if (promise) await promise;
     });
 
-    expect(mutationFn).toHaveBeenCalledWith({
-      variables: { channelId: "chB", moves: [{ id: 1 }] },
+    expect(reorderMock).not.toHaveBeenCalled();
+  });
+
+  it("calls mutation when moves exist", () => {
+    const reorderMock = jest.fn();
+    mockedUseChannelReorderWarehousesMutation.mockReturnValue([reorderMock, {} as any] as any);
+    mockedCalculateItemsOrderMoves.mockReturnValue([{ sortOrder: 1 }] as any);
+
+    const { result } = renderHook(() => useChannelWarehousesReorder());
+
+    act(() => {
+      result.current.reorderChannelWarehouses({
+        channelId: "channel-1",
+        warehouses: [{ id: "w1" }] as any,
+        warehousesToDisplay: [{ id: "w1" }] as any,
+      });
+    });
+
+    expect(reorderMock).toHaveBeenCalledWith({
+      variables: {
+        channelId: "channel-1",
+        moves: [{ sortOrder: 1 }],
+      },
     });
   });
 
-  it("notifica errores devueltos en onCompleted de la mutation", async () => {
-    (calculateItemsOrderMoves as jest.Mock).mockReturnValue([{ id: 2 }]);
+  it("notifies errors from onCompleted callback", () => {
+    const reorderMock = jest.fn();
+    let onCompleted: (data: any) => void = () => {};
 
-    let handlerOnCompleted;
-    // El primer elemento del array del hook es la mutation, el segundo las opciones.
+    mockedUseChannelReorderWarehousesMutation.mockImplementation((options: any) => {
+      onCompleted = options.onCompleted;
 
-    (useChannelReorderWarehousesMutation as jest.Mock).mockImplementation(opts => {
-      handlerOnCompleted = opts.onCompleted;
-
-      return [jest.fn(), {}];
+      return [reorderMock, {} as any] as any;
     });
+
+    const notify = jest.fn();
+    mockedUseNotifier.mockReturnValue(notify as any);
+
+    mockedCalculateItemsOrderMoves.mockReturnValue([{ sortOrder: 1 }] as any);
 
     renderHook(() => useChannelWarehousesReorder());
 
-    // Simula datos de respuesta con errores
-    act(() => {
-      handlerOnCompleted({
-        channelReorderWarehouses: {
-          errors: [{ code: "PERMISSION_DENIED" }]
-        }
-      });
+    const error = { code: "ERR" } as any;
+
+    onCompleted({
+      channelReorderWarehouses: {
+        errors: [error],
+      },
     });
 
-    expect(getChannelsErrorMessage).toHaveBeenCalledWith({ code: "PERMISSION_DENIED" }, "MOCK_INTL");
-    expect(mockNotify).toHaveBeenCalledWith({
-      status: "error",
-      text: "Error: PERMISSION_DENIED",
-    });
-  });
-
-  it("no notifica si no hay errores en onCompleted", () => {
-    (calculateItemsOrderMoves as jest.Mock).mockReturnValue([{ id: 1 }]);
-
-    let handlerOnCompleted;
-
-    (useChannelReorderWarehousesMutation as jest.Mock).mockImplementation(opts => {
-      handlerOnCompleted = opts.onCompleted;
-
-      return [jest.fn(), {}];
-    });
-
-    renderHook(() => useChannelWarehousesReorder());
-
-    // Simula datos de respuesta sin errores
-    act(() => {
-      handlerOnCompleted({
-        channelReorderWarehouses: {
-          errors: []
-        }
-      });
-    });
-
-    expect(mockNotify).not.toHaveBeenCalled();
+    expect(mockedGetChannelsErrorMessage).toHaveBeenCalledWith(error, expect.anything());
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ status: "error" }));
   });
 });

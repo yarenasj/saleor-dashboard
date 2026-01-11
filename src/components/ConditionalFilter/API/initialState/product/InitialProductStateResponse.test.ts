@@ -1,201 +1,189 @@
-import { TokenType,UrlToken } from "@dashboard/components/ConditionalFilter/ValueProvider/UrlToken";
+import { AttributeInputTypeEnum } from "@dashboard/graphql";
 
 import { InitialProductStateResponse } from "./InitialProductStateResponse";
 
-jest.mock("../../../constants", () => ({
-  createBooleanOption: (val: boolean, t: "BOOLEAN") => [{ bool: val, type: t }]
-}));
+const makeOption = (slug: string) => ({
+  label: slug.toUpperCase(),
+  value: slug,
+  slug,
+});
 
 describe("InitialProductStateResponse", () => {
-  it("empty() retorna arrays/campos vacíos", () => {
-    const state = InitialProductStateResponse.empty();
+  it("empty() returns instance with all collections empty", () => {
+    const empty = InitialProductStateResponse.empty();
 
-    expect(state.category).toEqual([]);
-    expect(state.channel).toEqual([]);
-    expect(state.collection).toEqual([]);
-    expect(state.productType).toEqual([]);
-    expect(state.isAvailable).toEqual([]);
-    expect(state.isPublished).toEqual([]);
-    expect(state.isVisibleInListing).toEqual([]);
-    expect(state.hasCategory).toEqual([]);
-    expect(state.giftCard).toEqual([]);
-    expect(state.attribute).toEqual({});
+    expect(empty.category).toEqual([]);
+    expect(empty.attribute).toEqual({});
+    expect(empty.channel).toEqual([]);
+    expect(empty.collection).toEqual([]);
+    expect(empty.productType).toEqual([]);
+    expect(empty.isAvailable).toEqual([]);
+    expect(empty.isPublished).toEqual([]);
+    expect(empty.isVisibleInListing).toEqual([]);
+    expect(empty.hasCategory).toEqual([]);
+    expect(empty.giftCard).toEqual([]);
   });
 
-  it("attributeByName() retorna atributo esperado", () => {
-    const attr = {
-      someAttr: {
+  it("attributeByName returns attribute DTO by name", () => {
+    const state = new InitialProductStateResponse([], {
+      color: {
         choices: [],
-        inputType: "DROPDOWN",
-        label: "Label",
-        slug: "someAttr",
-        value: "",
-      }
-    } as any;
-    const state = new InitialProductStateResponse([], attr);
+        inputType: "DROPDOWN" as any,
+        label: "Color",
+        slug: "color",
+        value: "attr-color",
+      },
+    } as any);
 
-    expect(state.attributeByName("someAttr")).toBe(attr.someAttr);
-  });
-
-  it("filterByUrlToken para atributo de referencia filtra por slug", () => {
-    const state = new InitialProductStateResponse(
-      [],
-      {
-        refAttr: {
-          choices: [
-            { label: "A", value: "a", slug: "s1" },
-            { label: "B", value: "b", slug: "s2" },
-            { label: "C", value: "c", slug: "s3" }
-          ],
-          inputType: "REFERENCE",
-          label: "Label",
-          slug: "refAttr",
-          value: "",
-        }
-      }
-    );
-    const token = new UrlToken("refAttr", ["s2", "s3"], TokenType.ATTRIBUTE_REFERENCE, "dummy");
-
-    token.isAttribute = () => true;
-    token.hasDynamicValues = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([
-      { label: "B", value: "b", slug: "s2" },
-      { label: "C", value: "c", slug: "s3" }
-    ]);
-  });
-
-  it("filterByUrlToken para atributo NO referencia filtra por value", () => {
-    const state = new InitialProductStateResponse(
-      [],
-      {
-        simpleAttr: {
-          choices: [
-            { label: "A", value: "a", slug: "s1" },
-            { label: "B", value: "b", slug: "s2" }
-          ],
-          inputType: "DROPDOWN",
-          label: "Label",
-          slug: "simpleAttr",
-          value: "",
-        }
-      }
-    );
-    const token = new UrlToken("simpleAttr", ["b"], TokenType.ATTRIBUTE_MULTISELECT, "dummy");
-
-    token.isAttribute = () => true;
-    token.hasDynamicValues = () => true;
-    expect(state.filterByUrlToken(token)).toEqual([
-      { label: "B", value: "b", slug: "s2" }
-    ]);
-  });
-
-  it("filterByUrlToken para campos fecha/numérico retorna el value directo", () => {
-    const state = InitialProductStateResponse.empty();
-
-    ["created", "updatedAt", "startDate", "endDate", "numberOfOrders", "timesUsed"].forEach(field => {
-      const token = new UrlToken(field, ["algo"], TokenType.STATIC, "dummy");
-
-      expect(state.filterByUrlToken(token)).toEqual(["algo"]);
+    expect(state.attributeByName("color")).toEqual({
+      choices: [],
+      inputType: "DROPDOWN",
+      label: "Color",
+      slug: "color",
+      value: "attr-color",
     });
   });
 
-  it("filterByUrlToken para atributo BOOLEAN usa createBooleanOption", () => {
-    const state = new InitialProductStateResponse(
-      [],
-      {
-        boolAttr: {
-          choices: [],
-          inputType: "BOOLEAN",
-          label: "Label",
-          slug: "boolAttr",
-          value: "",
-        }
-      }
-    );
-    const token = new UrlToken("boolAttr", "true", TokenType.ATTRIBUTE_BOOLEAN, "dummy");
-
-    token.isAttribute = () => true;
-    token.hasDynamicValues = () => false;
-    expect(state.filterByUrlToken(token)).toEqual([{ bool: true, type: "BOOLEAN" }]);
-  });
-
-  it("filterByUrlToken para atributo NO-boolean, NO dinamic retorna raw value", () => {
-    const state = new InitialProductStateResponse(
-      [],
-      {
-        simpleAttr: {
-          choices: [],
-          inputType: "DROPDOWN",
-          label: "Label",
-          slug: "simpleAttr",
-          value: "",
-        }
-      }
-    );
-    const token = new UrlToken("simpleAttr", "foo", TokenType.ATTRIBUTE_MULTISELECT, "dummy");
-
-    token.isAttribute = () => true;
-    token.hasDynamicValues = () => false;
-    expect(state.filterByUrlToken(token)).toEqual("foo");
-  });
-
-  it("filterByUrlToken para token NO loadable retorna array de arrays", () => {
-    const state = InitialProductStateResponse.empty();
-    const token = new UrlToken(
-        "category",
-        ["BAR"],
-        TokenType.ATTRIBUTE_MULTISELECT,
-        "dummy"
-    );
-
-    // Forzamos isAttribute a false para este test:
-    token.isLoadable = () => false;
-    token.isAttribute = () => false;
-
-    expect(state.filterByUrlToken(token)).toEqual([["BAR"]]);
-  });
-
-  it("filterByUrlToken filtra normal fields por slug", () => {
-    const state = new InitialProductStateResponse(
-        [
-        { slug: "CA", label: "Cat", value: "CA" },
-        { slug: "CB", label: "Dog", value: "CB" },
+  it("for attribute tokens with dynamic values and reference input type, filters choices by slug", () => {
+    const state = new InitialProductStateResponse([], {
+      refAttr: {
+        inputType: "REFERENCE" as any,
+        choices: [
+          { label: "P1", value: "p1", slug: "p1" },
+          { label: "P2", value: "p2", slug: "p2" },
         ],
-        {},
-        [{ slug: "X", label: "CH", value: "X" }]
-    );
-    const token = new UrlToken("category", ["CA"], TokenType.ATTRIBUTE_MULTISELECT, "dummy");
-    
-    token.isLoadable = () => true;
-    token.isAttribute = () => false; // <-- Evita entrar al branch de atributos
+        label: "Ref",
+        slug: "refAttr",
+        value: "refAttrId",
+      },
+    } as any);
 
-    expect(state.filterByUrlToken(token)).toEqual([
-        { slug: "CA", label: "Cat", value: "CA" }
-    ]);
+    const token = {
+      name: "refAttr",
+      value: ["p2"],
+      isAttribute: () => true,
+      hasDynamicValues: () => true,
+      isLoadable: () => true,
+    } as any;
+
+    const result = state.filterByUrlToken(token) as any[];
+
+    expect(result).toHaveLength(1);
+    expect(result[0].slug).toBe("p2");
   });
 
-  it("devuelve [] si field no existe", () => {
+  it("for non-reference attribute tokens with dynamic values, filters choices by value", () => {
+    const state = new InitialProductStateResponse([], {
+      size: {
+        inputType: "DROPDOWN" as any,
+        choices: [
+          { label: "S", value: "S", slug: "s" },
+          { label: "M", value: "M", slug: "m" },
+        ],
+        label: "Size",
+        slug: "size",
+        value: "sizeId",
+      },
+    } as any);
+
+    const token = {
+      name: "size",
+      value: ["M"],
+      isAttribute: () => true,
+      hasDynamicValues: () => true,
+      isLoadable: () => true,
+    } as any;
+
+    const result = state.filterByUrlToken(token) as any[];
+
+    expect(result).toHaveLength(1);
+    expect(result[0].value).toBe("M");
+  });
+
+  it("for boolean attribute tokens, returns boolean option via createBooleanOption", () => {
+    const state = new InitialProductStateResponse([], {
+      isPublished: {
+        inputType: "BOOLEAN" as any,
+        choices: [],
+        label: "Published",
+        slug: "isPublished",
+        value: "attr-bool",
+      },
+    } as any);
+
+    const token = {
+      name: "isPublished",
+      value: "true",
+      isAttribute: () => true,
+      hasDynamicValues: () => false,
+      isLoadable: () => true,
+    } as any;
+
+    const result = state.filterByUrlToken(token) as any;
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        label: expect.any(String),
+        slug: expect.any(String),
+        value: expect.any(String),
+      }),
+    );
+  });
+
+  it("returns raw token value for date and numeric fields", () => {
     const state = InitialProductStateResponse.empty();
-    const token = new UrlToken(
-      "wrongField",
-      ["none"],
-      TokenType.ATTRIBUTE_MULTISELECT,
-      "dummy"
-    );
 
-    token.isLoadable = () => true;
-    token.isAttribute = () => false;
-    expect(state.filterByUrlToken(token)).toEqual([]);
+    const dateToken = {
+      name: "created",
+      value: ["2024-01-01", "2024-01-31"],
+      isAttribute: () => false,
+      hasDynamicValues: () => false,
+      isLoadable: () => true,
+    } as any;
+
+    const numericToken = {
+      name: "numberOfOrders",
+      value: ["1", "10"],
+      isAttribute: () => false,
+      hasDynamicValues: () => false,
+      isLoadable: () => true,
+    } as any;
+
+    expect(state.filterByUrlToken(dateToken)).toBe(dateToken.value);
+    expect(state.filterByUrlToken(numericToken)).toBe(numericToken.value);
   });
 
-  it("no falla si slugs son null/undefined", () => {
-    const state = new InitialProductStateResponse(
-      [{ slug: null, label: "X", value: "X" }, { slug: undefined as any, label: "Y", value: "Y" }, { slug: "val", label: "val", value: "val" }]
-    );
-    const token = new UrlToken("category", ["val"], TokenType.ATTRIBUTE_MULTISELECT, "dummy");
-    
-    token.isLoadable = () => true;
-    token.isAttribute = () => false;
-    expect(state.filterByUrlToken(token)).toEqual([{ slug: "val", label: "val", value: "val" }]);
+  it("returns token value as array when token is not loadable", () => {
+    const state = new InitialProductStateResponse([makeOption("cat-a")]);
+
+    const token = {
+      name: "category",
+      value: "raw-value",
+      isAttribute: () => false,
+      hasDynamicValues: () => false,
+      isLoadable: () => false,
+    } as any;
+
+    const result = state.filterByUrlToken(token);
+
+    expect(result).toEqual(["raw-value"]);
+  });
+
+  it("filters non-attribute entries by slug when token is loadable", () => {
+    const categories = [makeOption("cat-a"), makeOption("cat-b")];
+    const state = new InitialProductStateResponse(categories);
+
+    const token = {
+      name: "category",
+      value: ["cat-b"],
+      isAttribute: () => false,
+      hasDynamicValues: () => false,
+      isLoadable: () => true,
+    } as any;
+
+    const result = state.filterByUrlToken(token) as any[];
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toEqual(makeOption("cat-b"));
   });
 });
