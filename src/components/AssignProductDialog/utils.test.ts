@@ -1,28 +1,113 @@
-import { isProductAvailableInVoucherChannels } from "@dashboard/components/AssignProductDialog/utils";
+import { isProductAvailableInVoucherChannels } from "./utils";
 
 describe("isProductAvailableInVoucherChannels", () => {
-  it("returns true when selected channels are not provided", () => {
-    expect(isProductAvailableInVoucherChannels(undefined, undefined)).toBe(true);
-    expect(isProductAvailableInVoucherChannels([], undefined)).toBe(true);
+  it("should return true when no selected channels provided", () => {
+    const productChannels = [
+      { channel: { id: "channel1", name: "Channel 1" } },
+      { channel: { id: "channel2", name: "Channel 2" } },
+    ] as any;
+
+    const result = isProductAvailableInVoucherChannels(productChannels, undefined);
+
+    expect(result).toBe(true);
   });
 
-  it("returns false when product has no channels but selected channels exist", () => {
-    const selectedChannels = [{ id: "channel-1" }] as any;
+  it("should return false when no product channels provided", () => {
+    const selectedChannels = [
+      { id: "channel1", name: "Channel 1" },
+      { id: "channel2", name: "Channel 2" },
+    ];
 
-    expect(isProductAvailableInVoucherChannels(undefined, selectedChannels)).toBe(false);
+    const result = isProductAvailableInVoucherChannels(undefined, selectedChannels);
+
+    expect(result).toBe(false);
   });
 
-  it("returns true when at least one selected channel matches a product channel", () => {
-    const productChannels = [{ channel: { id: "channel-1" } }] as any;
-    const selectedChannels = [{ id: "channel-1" }, { id: "channel-2" }] as any;
+  it("should return true when product is available in at least one selected channel", () => {
+    const productChannels = [
+      { channel: { id: "channel1", name: "Channel 1" } },
+      { channel: { id: "channel2", name: "Channel 2" } },
+    ] as any;
+    const selectedChannels = [
+      { id: "channel2", name: "Channel 2" },
+      { id: "channel3", name: "Channel 3" },
+    ];
 
-    expect(isProductAvailableInVoucherChannels(productChannels, selectedChannels)).toBe(true);
+    const result = isProductAvailableInVoucherChannels(productChannels, selectedChannels);
+
+    expect(result).toBe(true);
   });
 
-  it("returns false when no selected channels match product channels", () => {
-    const productChannels = [{ channel: { id: "channel-1" } }] as any;
-    const selectedChannels = [{ id: "channel-2" }] as any;
+  it("should return false when product is not available in any selected channel", () => {
+    const productChannels = [
+      { channel: { id: "channel1", name: "Channel 1" } },
+      { channel: { id: "channel2", name: "Channel 2" } },
+    ] as any;
+    const selectedChannels = [
+      { id: "channel3", name: "Channel 3" },
+      { id: "channel4", name: "Channel 4" },
+    ];
 
-    expect(isProductAvailableInVoucherChannels(productChannels, selectedChannels)).toBe(false);
+    const result = isProductAvailableInVoucherChannels(productChannels, selectedChannels);
+
+    expect(result).toBe(false);
+  });
+
+  it("should return true when product is available in all selected channels", () => {
+    const productChannels = [
+      { channel: { id: "channel1", name: "Channel 1" } },
+      { channel: { id: "channel2", name: "Channel 2" } },
+      { channel: { id: "channel3", name: "Channel 3" } },
+    ] as any;
+    const selectedChannels = [
+      { id: "channel1", name: "Channel 1" },
+      { id: "channel2", name: "Channel 2" },
+    ];
+
+    const result = isProductAvailableInVoucherChannels(productChannels, selectedChannels);
+
+    expect(result).toBe(true);
+  });
+
+  it("should handle empty product channels array", () => {
+    const productChannels: any[] = [];
+    const selectedChannels = [{ id: "channel1", name: "Channel 1" }];
+
+    const result = isProductAvailableInVoucherChannels(productChannels, selectedChannels);
+
+    expect(result).toBe(false);
+  });
+
+  it("should handle empty selected channels array", () => {
+    const productChannels = [{ channel: { id: "channel1", name: "Channel 1" } } as any];
+    const selectedChannels: any[] = [];
+
+    const result = isProductAvailableInVoucherChannels(productChannels, selectedChannels);
+
+    expect(result).toBe(false);
+  });
+
+  it("should handle single channel match", () => {
+    const productChannels = [{ channel: { id: "channel1", name: "Channel 1" } }] as any;
+    const selectedChannels = [{ id: "channel1", name: "Channel 1" }];
+
+    const result = isProductAvailableInVoucherChannels(productChannels, selectedChannels);
+
+    expect(result).toBe(true);
+  });
+
+  it("should be case-sensitive for channel IDs", () => {
+    const productChannels = [{ channel: { id: "Channel1", name: "Channel 1" } }] as any;
+    const selectedChannels = [{ id: "channel1", name: "Channel 1" }];
+
+    const result = isProductAvailableInVoucherChannels(productChannels, selectedChannels);
+
+    expect(result).toBe(false);
+  });
+
+  it("should handle both undefined parameters", () => {
+    const result = isProductAvailableInVoucherChannels(undefined, undefined);
+
+    expect(result).toBe(true);
   });
 });

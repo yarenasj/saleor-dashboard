@@ -1,77 +1,154 @@
 import { InitialCollectionStateResponse } from "./InitialCollectionState";
 
 describe("InitialCollectionStateResponse", () => {
-  const makeOption = (slug: string) => ({
-    label: slug.toUpperCase(),
-    value: slug,
-    slug,
+  describe("empty", () => {
+    it("should create empty state", () => {
+      const state = InitialCollectionStateResponse.empty();
+
+      expect(state.channel).toEqual([]);
+      expect(state.published).toEqual([]);
+      expect(state.metadata).toEqual([]);
+    });
   });
 
-  it("empty() returns instance with all collections empty", () => {
-    const empty = InitialCollectionStateResponse.empty();
+  describe("filterByUrlToken", () => {
+    it("should return token value when not loadable", () => {
+      const state = new InitialCollectionStateResponse();
+      const token = { name: "channel", value: "test-value", isLoadable: () => false } as any;
 
-    expect(empty.channel).toEqual([]);
-    expect(empty.published).toEqual([]);
-    expect(empty.metadata).toEqual([]);
-  });
+      const result = state.filterByUrlToken(token);
 
-  it("returns token value as array when token is not loadable", () => {
-    const state = new InitialCollectionStateResponse([makeOption("channel-a")]);
+      expect(result).toEqual(["test-value"]);
+    });
 
-    const token = {
-      name: "channel",
-      value: "raw-value",
-      isLoadable: () => false,
-    } as any;
+    it("should filter channel by slug with array value", () => {
+      const state = new InitialCollectionStateResponse(
+        [
+          { label: "Channel 1", value: "1", slug: "channel-1" },
+          { label: "Channel 2", value: "2", slug: "channel-2" },
+        ],
+        [],
+        [],
+      );
+      const token = {
+        name: "channel",
+        value: ["channel-1"],
+        isLoadable: () => true,
+      } as any;
 
-    const result = state.filterByUrlToken(token);
+      const result = state.filterByUrlToken(token) as any;
 
-    expect(result).toEqual(["raw-value"]);
-  });
+      expect(result).toHaveLength(1);
+      expect(result[0].slug).toBe("channel-1");
+    });
 
-  it("filters entry by slug when token is loadable with array value", () => {
-    const channel = [makeOption("channel-a"), makeOption("channel-b")];
-    const state = new InitialCollectionStateResponse(channel);
+    it("should filter channel by slug with string value", () => {
+      const state = new InitialCollectionStateResponse(
+        [
+          { label: "Channel 1", value: "1", slug: "channel-1" },
+          { label: "Channel 2", value: "2", slug: "channel-2" },
+        ],
+        [],
+        [],
+      );
+      const token = {
+        name: "channel",
+        value: "channel-2",
+        isLoadable: () => true,
+      } as any;
 
-    const token = {
-      name: "channel",
-      value: ["channel-b"],
-      isLoadable: () => true,
-    } as any;
+      const result = state.filterByUrlToken(token) as any;
 
-    const result = state.filterByUrlToken(token) as any[];
+      expect(result).toHaveLength(1);
+      expect(result[0].slug).toBe("channel-2");
+    });
 
-    expect(result).toHaveLength(1);
-    expect(result[0]).toEqual(makeOption("channel-b"));
-  });
+    it("should filter published by slug", () => {
+      const state = new InitialCollectionStateResponse(
+        [],
+        [
+          { label: "Published", value: "true", slug: "published" },
+          { label: "Hidden", value: "false", slug: "hidden" },
+        ],
+        [],
+      );
+      const token = {
+        name: "published",
+        value: ["published"],
+        isLoadable: () => true,
+      } as any;
 
-  it("filters entry by slug when token is loadable with single value", () => {
-    const channel = [makeOption("channel-a"), makeOption("channel-b")];
-    const state = new InitialCollectionStateResponse(channel);
+      const result = state.filterByUrlToken(token) as any;
 
-    const token = {
-      name: "channel",
-      value: "channel-a",
-      isLoadable: () => true,
-    } as any;
+      expect(result).toHaveLength(1);
+      expect(result[0].slug).toBe("published");
+    });
 
-    const result = state.filterByUrlToken(token) as any[];
+    it("should filter metadata by slug", () => {
+      const state = new InitialCollectionStateResponse(
+        [],
+        [],
+        [
+          { label: "Meta 1", value: "1", slug: "meta-1" },
+          { label: "Meta 2", value: "2", slug: "meta-2" },
+        ],
+      );
+      const token = {
+        name: "metadata",
+        value: ["meta-1", "meta-2"],
+        isLoadable: () => true,
+      } as any;
 
-    expect(result).toHaveLength(1);
-    expect(result[0]).toEqual(makeOption("channel-a"));
-  });
+      const result = state.filterByUrlToken(token);
 
-  it("returns empty array for unknown token name", () => {
-    const state = new InitialCollectionStateResponse([makeOption("channel-a")]);
+      expect(result).toHaveLength(2);
+    });
 
-    const token = {
-      name: "unknown",
-      value: ["channel-a"],
-      isLoadable: () => true,
-    } as any;
+    it("should return empty array for unknown field", () => {
+      const state = new InitialCollectionStateResponse();
+      const token = {
+        name: "unknown",
+        value: ["test"],
+        isLoadable: () => true,
+      } as any;
 
-    const result = state.filterByUrlToken(token) as any[];
+      const result = state.filterByUrlToken(token);
 
-    expect(result).toEqual([]);
+      expect(result).toEqual([]);
+    });
+
+    it("should handle empty value array", () => {
+      const state = new InitialCollectionStateResponse(
+        [{ label: "Channel 1", value: "1", slug: "channel-1" }],
+        [],
+        [],
+      );
+      const token = {
+        name: "channel",
+        value: [],
+        isLoadable: () => true,
+      } as any;
+
+      const result = state.filterByUrlToken(token);
+
+      expect(result).toEqual([]);
+    });
+
+    it("should handle items without matching slug", () => {
+      const state = new InitialCollectionStateResponse(
+        [{ label: "Channel 1", value: "1", slug: "channel-1" }],
+        [],
+        [],
+      );
+      const token = {
+        name: "channel",
+        value: ["non-existent"],
+        isLoadable: () => true,
+      } as any;
+
+      const result = state.filterByUrlToken(token);
+
+      expect(result).toEqual([]);
+    });
   });
 });

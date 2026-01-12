@@ -1,89 +1,240 @@
-import { useSaveChannel } from "@dashboard/channels/views/ChannelCreate/useSaveChannel";
 import { useUser } from "@dashboard/auth";
-import { calculateItemsOrderMoves } from "@dashboard/channels/views/ChannelDetails/handlers";
-import { extractMutationErrors } from "@dashboard/misc";
+import { renderHook } from "@testing-library/react-hooks";
 
-jest.mock("@dashboard/auth", () => ({
-  useUser: jest.fn(),
-}));
+import { useSaveChannel } from "./useSaveChannel";
 
-jest.mock("@dashboard/channels/views/ChannelDetails/handlers", () => ({
-  calculateItemsOrderMoves: jest.fn(),
-}));
-
+jest.mock("@dashboard/auth");
 jest.mock("@dashboard/misc", () => ({
-  extractMutationErrors: jest.fn(),
+  extractMutationErrors: jest.fn((promise) => promise.then(() => [])),
 }));
-
-const mockedUseUser = useUser as jest.MockedFunction<typeof useUser>;
-const mockedCalculateItemsOrderMoves =
-  calculateItemsOrderMoves as jest.MockedFunction<typeof calculateItemsOrderMoves>;
-const mockedExtractMutationErrors =
-  extractMutationErrors as jest.MockedFunction<typeof extractMutationErrors>;
 
 describe("useSaveChannel", () => {
-  const createChannel = jest.fn();
-  const reorderChannelWarehouses = jest.fn();
-  let refetchUserMock: jest.Mock;
+  const mockCreateChannel = jest.fn();
+  const mockReorderChannelWarehouses = jest.fn();
+  const mockRefetchUser = jest.fn();
 
   beforeEach(() => {
-    jest.resetAllMocks();
-    refetchUserMock = jest.fn();
-    mockedUseUser.mockReturnValue({ refetchUser: refetchUserMock } as any);
+    jest.clearAllMocks();
+    (useUser as jest.Mock).mockReturnValue({ refetchUser: mockRefetchUser });
   });
 
-  it("creates channel, reorders warehouses and refetches user when no errors", async () => {
-    const channelId = "channel-1";
-    const warehousesToDisplay = [{ id: "w1" }] as any;
+  it("should call createChannel with correct input", async () => {
+    mockCreateChannel.mockResolvedValue({
+      data: {
+        channelCreate: {
+          channel: { id: "channel-1", warehouses: [] },
+        },
+      },
+    });
 
-    const createChannelPromise = Promise.resolve({
+    const { result } = renderHook(() =>
+      useSaveChannel({
+        createChannel: mockCreateChannel,
+        reorderChannelWarehouses: mockReorderChannelWarehouses,
+      }),
+    );
+
+    const input = {
+      name: "New Channel",
+      slug: "new-channel",
+      currencyCode: "USD",
+      defaultCountry: "US" as any,
+    };
+    const warehousesToDisplay = [];
+
+    await result.current(input, warehousesToDisplay);
+
+    expect(mockCreateChannel).toHaveBeenCalledWith({
+      variables: { input },
+    });
+  });
+
+  it("should call reorderChannelWarehouses after successful creation", async () => {
+    mockCreateChannel.mockResolvedValue({
       data: {
         channelCreate: {
           channel: {
-            id: channelId,
-            warehouses: [],
+            id: "channel-1",
+            warehouses: [{ id: "w1" }, { id: "w2" }],
           },
         },
       },
-    } as any);
-
-    createChannel.mockReturnValue(createChannelPromise as any);
-    mockedExtractMutationErrors.mockResolvedValue([]);
-    mockedCalculateItemsOrderMoves.mockReturnValue([{ sortOrder: 1 }] as any);
-
-    const saveChannel = useSaveChannel({ createChannel, reorderChannelWarehouses } as any);
-
-    const errors = await saveChannel({ name: "Channel" } as any, warehousesToDisplay);
-
-    expect(errors).toEqual([]);
-    await createChannelPromise;
-
-    expect(mockedCalculateItemsOrderMoves).toHaveBeenCalled();
-    expect(reorderChannelWarehouses).toHaveBeenCalledWith({
-      variables: { channelId, moves: [{ sortOrder: 1 }] },
     });
-    expect(refetchUserMock).toHaveBeenCalled();
+
+    const { result } = renderHook(() =>
+      useSaveChannel({
+        createChannel: mockCreateChannel,
+        reorderChannelWarehouses: mockReorderChannelWarehouses,
+      }),
+    );
+
+    const input = {
+      name: "New Channel",
+      slug: "new-channel",
+      currencyCode: "USD",
+      defaultCountry: "US" as any,
+    };
+    const warehousesToDisplay = [{ id: "w2" }, { id: "w1" }] as any;
+
+    await result.current(input, warehousesToDisplay);
+
+    expect(mockReorderChannelWarehouses).toHaveBeenCalledWith({
+      variables: {
+        channelId: "channel-1",
+        moves: expect.any(Array),
+      },
+    });
   });
 
-  it("returns errors and does not reorder or refetch when mutation has errors", async () => {
-    const warehousesToDisplay = [] as any;
-    const createChannelPromise = Promise.resolve({
+  it("should refetch user after successful creation", async () => {
+    mockCreateChannel.mockResolvedValue({
+      data: {
+        channelCreate: {
+          channel: { id: "channel-1", warehouses: [] },
+        },
+      },
+    });
+
+    const { result } = renderHook(() =>
+      useSaveChannel({
+        createChannel: mockCreateChannel,
+        reorderChannelWarehouses: mockReorderChannelWarehouses,
+      }),
+    );
+
+    const input = {
+      name: "New Channel",
+      slug: "new-channel",
+      currencyCode: "USD",
+      defaultCountry: "US" as any,
+    };
+    const warehousesToDisplay = [];
+
+    await result.current(input, warehousesToDisplay);
+
+    expect(mockRefetchUser).toHaveBeenCalled();
+  });
+
+  it("should not call reorderChannelWarehouses if no channel id", async () => {
+    mockCreateChannel.mockResolvedValue({
       data: {
         channelCreate: {
           channel: null,
         },
       },
-    } as any);
+    });
 
-    createChannel.mockReturnValue(createChannelPromise as any);
-    mockedExtractMutationErrors.mockResolvedValue(["some-error"] as any);
+    const { result } = renderHook(() =>
+      useSaveChannel({
+        createChannel: mockCreateChannel,
+        reorderChannelWarehouses: mockReorderChannelWarehouses,
+      }),
+    );
 
-    const saveChannel = useSaveChannel({ createChannel, reorderChannelWarehouses } as any);
+    const input = {
+      name: "New Channel",
+      slug: "new-channel",
+      currencyCode: "USD",
+      defaultCountry: "US" as any,
+    };
+    const warehousesToDisplay = [];
 
-    const errors = await saveChannel({ name: "Channel" } as any, warehousesToDisplay);
+    await result.current(input, warehousesToDisplay);
 
-    expect(errors).toEqual(["some-error"]);
-    expect(mockedCalculateItemsOrderMoves).not.toHaveBeenCalled();
-    expect(reorderChannelWarehouses).not.toHaveBeenCalled();
+    expect(mockReorderChannelWarehouses).not.toHaveBeenCalled();
+  });
+
+  it("should not refetch user if refetchUser is undefined", async () => {
+    (useUser as jest.Mock).mockReturnValue({ refetchUser: undefined });
+    mockCreateChannel.mockResolvedValue({
+      data: {
+        channelCreate: {
+          channel: { id: "channel-1", warehouses: [] },
+        },
+      },
+    });
+
+    const { result } = renderHook(() =>
+      useSaveChannel({
+        createChannel: mockCreateChannel,
+        reorderChannelWarehouses: mockReorderChannelWarehouses,
+      }),
+    );
+
+    const input = {
+      name: "New Channel",
+      slug: "new-channel",
+      currencyCode: "USD",
+      defaultCountry: "US" as any,
+    };
+    const warehousesToDisplay = [];
+
+    await result.current(input, warehousesToDisplay);
+
+    expect(mockRefetchUser).not.toHaveBeenCalled();
+  });
+
+  it("should return errors from extractMutationErrors", async () => {
+    const mockErrors = [{ message: "Error 1" }, { message: "Error 2" }];
+
+    jest.requireMock("@dashboard/misc").extractMutationErrors.mockResolvedValue(mockErrors);
+    mockCreateChannel.mockResolvedValue({
+      data: {
+        channelCreate: {
+          channel: { id: "channel-1", warehouses: [] },
+        },
+      },
+    });
+
+    const { result } = renderHook(() =>
+      useSaveChannel({
+        createChannel: mockCreateChannel,
+        reorderChannelWarehouses: mockReorderChannelWarehouses,
+      }),
+    );
+
+    const input = {
+      name: "New Channel",
+      slug: "new-channel",
+      currencyCode: "USD",
+      defaultCountry: "US" as any,
+    };
+    const warehousesToDisplay = [];
+
+    const errors = await result.current(input, warehousesToDisplay);
+
+    expect(errors).toEqual(mockErrors);
+  });
+
+  it("should not call reorderChannelWarehouses if there are errors", async () => {
+    const mockErrors = [{ message: "Error" }];
+
+    jest.requireMock("@dashboard/misc").extractMutationErrors.mockResolvedValue(mockErrors);
+    mockCreateChannel.mockResolvedValue({
+      data: {
+        channelCreate: {
+          channel: { id: "channel-1", warehouses: [] },
+        },
+      },
+    });
+
+    const { result } = renderHook(() =>
+      useSaveChannel({
+        createChannel: mockCreateChannel,
+        reorderChannelWarehouses: mockReorderChannelWarehouses,
+      }),
+    );
+
+    const input = {
+      name: "New Channel",
+      slug: "new-channel",
+      currencyCode: "USD",
+      defaultCountry: "US" as any,
+    };
+    const warehousesToDisplay = [];
+
+    await result.current(input, warehousesToDisplay);
+
+    expect(mockReorderChannelWarehouses).not.toHaveBeenCalled();
   });
 });

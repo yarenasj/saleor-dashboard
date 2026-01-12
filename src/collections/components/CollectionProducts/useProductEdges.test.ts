@@ -1,78 +1,176 @@
-import { renderHook } from "@testing-library/react-hooks";
 import { useApolloClient } from "@apollo/client";
-
-import { useProductEdges } from "./useProductEdges";
-import { useCollectionId } from "./useCollectionId";
 import { CollectionProductsDocument } from "@dashboard/graphql";
+import { PaginationState } from "@dashboard/hooks/useLocalPaginator";
+import { renderHook } from "@testing-library/react-hooks";
 
-jest.mock("@apollo/client", () => {
-  const actual = jest.requireActual("@apollo/client");
+import { useCollectionId } from "./useCollectionId";
+import { useProductEdges } from "./useProductEdges";
 
-  return {
-    __esModule: true,
-    ...actual,
-    useApolloClient: jest.fn(),
-  };
-});
-
-jest.mock("./useCollectionId", () => ({
-  useCollectionId: jest.fn(),
-}));
-
-jest.mock("@dashboard/graphql", () => ({
-  CollectionProductsDocument: {} as any,
-}));
-
-const mockedUseApolloClient = useApolloClient as jest.MockedFunction<typeof useApolloClient>;
-const mockedUseCollectionId = useCollectionId as jest.MockedFunction<typeof useCollectionId>;
+jest.mock("@apollo/client");
+jest.mock("./useCollectionId");
 
 describe("useProductEdges", () => {
+  const mockReadQuery = jest.fn();
+  const mockClient = {
+    readQuery: mockReadQuery,
+  };
+  const mockPaginationState: PaginationState = {
+    first: 10,
+    after: null,
+    last: null,
+    before: null,
+  };
+
   beforeEach(() => {
-    jest.resetAllMocks();
+    jest.clearAllMocks();
+    (useApolloClient as jest.Mock).mockReturnValue(mockClient);
+    (useCollectionId as jest.Mock).mockReturnValue("collection-1");
   });
 
-  it("reads edges from apollo cache using collection id and pagination", () => {
-    const client = {
-      readQuery: jest.fn().mockReturnValue({
-        collection: {
-          products: {
-            edges: [{ node: { id: "p1" } }, { node: { id: "p2" } }],
-          },
+  it("should return edges from query data", () => {
+    const mockEdges = [
+      { node: { id: "1", name: "Product 1" } },
+      { node: { id: "2", name: "Product 2" } },
+    ];
+
+    mockReadQuery.mockReturnValue({
+      collection: {
+        products: {
+          edges: mockEdges,
         },
-      }),
-    };
-
-    mockedUseApolloClient.mockReturnValue(client as any);
-    mockedUseCollectionId.mockReturnValue("col-1");
-
-    const paginationState = { first: 10, after: "cursor" } as any;
-
-    const { result } = renderHook(() => useProductEdges({ paginationState }));
-
-    expect(client.readQuery).toHaveBeenCalledWith({
-      query: CollectionProductsDocument,
-      variables: {
-        id: "col-1",
-        ...paginationState,
       },
     });
 
-    expect(result.current.edges).toHaveLength(2);
-    expect(result.current.edges[0].node.id).toBe("p1");
+    const { result } = renderHook(() =>
+      useProductEdges({ paginationState: mockPaginationState }),
+    );
+
+    expect(result.current.edges).toEqual(mockEdges);
   });
 
-  it("returns empty array when query data is missing", () => {
-    const client = {
-      readQuery: jest.fn().mockReturnValue(null),
-    };
-
-    mockedUseApolloClient.mockReturnValue(client as any);
-    mockedUseCollectionId.mockReturnValue("col-1");
+  it("should return empty array when no data", () => {
+    mockReadQuery.mockReturnValue(null);
 
     const { result } = renderHook(() =>
-      useProductEdges({ paginationState: { first: 10 } as any }),
+      useProductEdges({ paginationState: mockPaginationState }),
     );
 
     expect(result.current.edges).toEqual([]);
+  });
+
+  it("should return empty array when collection is null", () => {
+    mockReadQuery.mockReturnValue({
+      collection: null,
+    });
+
+    const { result } = renderHook(() =>
+      useProductEdges({ paginationState: mockPaginationState }),
+    );
+
+    expect(result.current.edges).toEqual([]);
+  });
+
+  it("should return empty array when products is null", () => {
+    mockReadQuery.mockReturnValue({
+      collection: {
+        products: null,
+      },
+    });
+
+    const { result } = renderHook(() =>
+      useProductEdges({ paginationState: mockPaginationState }),
+    );
+
+    expect(result.current.edges).toEqual([]);
+  });
+
+  it("should call readQuery with correct variables", () => {
+    mockReadQuery.mockReturnValue({
+      collection: {
+        products: {
+          edges: [],
+        },
+      },
+    });
+
+    renderHook(() => useProductEdges({ paginationState: mockPaginationState }));
+
+    expect(mockReadQuery).toHaveBeenCalledWith({
+      query: CollectionProductsDocument,
+      variables: {
+        id: "collection-1",
+        ...mockPaginationState,
+      },
+    });
+  });
+
+  it("should use collection id from useCollectionId", () => {
+    (useCollectionId as jest.Mock).mockReturnValue("custom-collection-id");
+    mockReadQuery.mockReturnValue({
+      collection: {
+        products: {
+          edges: [],
+        },
+      },
+    });
+
+    renderHook(() => useProductEdges({ paginationState: mockPaginationState }));
+
+    expect(mockReadQuery).toHaveBeenCalledWith({
+      query: CollectionProductsDocument,
+      variables: {
+        id: "custom-collection-id",
+        ...mockPaginationState,
+      },
+    });
+  });
+
+  it("should handle different pagination states", () => {
+    const customPaginationState: PaginationState = {
+      first: null,
+      after: null,
+      last: 20,
+      before: "cursor-123",
+    };
+
+    mockReadQuery.mockReturnValue({
+      collection: {
+        products: {
+          edges: [],
+        },
+      },
+    });
+
+    renderHook(() => useProductEdges({ paginationState: customPaginationState }));
+
+    expect(mockReadQuery).toHaveBeenCalledWith({
+      query: CollectionProductsDocument,
+      variables: {
+        id: "collection-1",
+        ...customPaginationState,
+      },
+    });
+  });
+
+  it("should return edges when edges array exists", () => {
+    const mockEdges = [
+      { node: { id: "1" } },
+      { node: { id: "2" } },
+      { node: { id: "3" } },
+    ];
+
+    mockReadQuery.mockReturnValue({
+      collection: {
+        products: {
+          edges: mockEdges,
+        },
+      },
+    });
+
+    const { result } = renderHook(() =>
+      useProductEdges({ paginationState: mockPaginationState }),
+    );
+
+    expect(result.current.edges).toHaveLength(3);
   });
 });

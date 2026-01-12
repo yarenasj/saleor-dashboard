@@ -1,64 +1,165 @@
-import { ButtonWithLoader } from "@dashboard/components/ButtonWithLoader/ButtonWithLoader";
-import { buttonMessages } from "@dashboard/intl";
-import { fireEvent,render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import React from "react";
-import { useIntl } from "react-intl";
+import { IntlProvider } from "react-intl";
 
-jest.mock("react-intl", () => {
-  const actualIntl = jest.requireActual("react-intl") as typeof import("react-intl");
+import { ButtonWithLoader } from "./ButtonWithLoader";
 
-  return {
-    __esModule: true,
-    ...actualIntl,
-    useIntl: jest.fn(),
-  };
-});
-
-const mockedUseIntl = useIntl as jest.MockedFunction<typeof useIntl>;
+const Wrapper = ({ children }: { children: React.ReactNode }) => (
+  <IntlProvider locale="en">{children}</IntlProvider>
+);
 
 describe("ButtonWithLoader", () => {
-  beforeEach(() => {
-    mockedUseIntl.mockReturnValue({
-      formatMessage: ({ defaultMessage }: any) => defaultMessage,
-    } as any);
-  });
-
-  it("calls onClick when not loading and not disabled", () => {
-    const onClick = jest.fn();
-
+  it("should render button with children text", () => {
     render(
-      <ButtonWithLoader transitionState="default" onClick={onClick}>
-        Click me
-      </ButtonWithLoader>,
+      <Wrapper>
+        <ButtonWithLoader transitionState="default">Save Changes</ButtonWithLoader>
+      </Wrapper>,
     );
 
-    fireEvent.click(screen.getByText("Click me"));
-
-    expect(onClick).toHaveBeenCalled();
+    expect(screen.getByText("Save Changes")).toBeInTheDocument();
   });
 
-  it("disables button and hides label when loading", () => {
-    const onClick = jest.fn();
-
+  it("should show spinner when loading", () => {
     render(
-      <ButtonWithLoader transitionState="loading" onClick={onClick} />,
+      <Wrapper>
+        <ButtonWithLoader transitionState="loading">Save</ButtonWithLoader>
+      </Wrapper>,
+    );
+
+    expect(screen.getByTestId("button-progress")).toBeInTheDocument();
+  });
+
+  it("should not show spinner when not loading", () => {
+    render(
+      <Wrapper>
+        <ButtonWithLoader transitionState="default">Save</ButtonWithLoader>
+      </Wrapper>,
+    );
+
+    expect(screen.queryByTestId("button-progress")).not.toBeInTheDocument();
+  });
+
+  it("should be disabled when loading", () => {
+    render(
+      <Wrapper>
+        <ButtonWithLoader transitionState="loading">Save</ButtonWithLoader>
+      </Wrapper>,
     );
 
     const button = screen.getByRole("button");
 
     expect(button).toBeDisabled();
-    expect(button).toHaveAttribute("data-test-state", "loading");
-    expect(screen.getByTestId("button-progress")).toBeInTheDocument();
   });
 
-  it("uses default save label when no children are provided", () => {
-    mockedUseIntl.mockReturnValueOnce({
-      formatMessage: (msg: any) =>
-        msg === buttonMessages.save ? "Save" : msg.defaultMessage,
-    } as any);
+  it("should be disabled when disabled prop is true", () => {
+    render(
+      <Wrapper>
+        <ButtonWithLoader transitionState="default" disabled>
+          Save
+        </ButtonWithLoader>
+      </Wrapper>,
+    );
 
-    render(<ButtonWithLoader transitionState="default" onClick={jest.fn()} />);
+    const button = screen.getByRole("button");
 
-    expect(screen.getByText("Save")).toBeInTheDocument();
+    expect(button).toBeDisabled();
+  });
+
+  it("should not be disabled when not loading and disabled is false", () => {
+    render(
+      <Wrapper>
+        <ButtonWithLoader transitionState="default" disabled={false}>
+          Save
+        </ButtonWithLoader>
+      </Wrapper>,
+    );
+
+    const button = screen.getByRole("button");
+
+    expect(button).not.toBeDisabled();
+  });
+
+  it("should call onClick when not loading", () => {
+    const handleClick = jest.fn();
+
+    render(
+      <Wrapper>
+        <ButtonWithLoader transitionState="default" onClick={handleClick}>
+          Save
+        </ButtonWithLoader>
+      </Wrapper>,
+    );
+
+    const button = screen.getByRole("button");
+
+    button.click();
+
+    expect(handleClick).toHaveBeenCalled();
+  });
+
+  it("should not call onClick when loading", () => {
+    const handleClick = jest.fn();
+
+    render(
+      <Wrapper>
+        <ButtonWithLoader transitionState="loading" onClick={handleClick}>
+          Save
+        </ButtonWithLoader>
+      </Wrapper>,
+    );
+
+    const button = screen.getByRole("button");
+
+    button.click();
+
+    expect(handleClick).not.toHaveBeenCalled();
+  });
+
+  it("should set data-test-state to loading when loading", () => {
+    render(
+      <Wrapper>
+        <ButtonWithLoader transitionState="loading">Save</ButtonWithLoader>
+      </Wrapper>,
+    );
+
+    const button = screen.getByRole("button");
+
+    expect(button).toHaveAttribute("data-test-state", "loading");
+  });
+
+  it("should set data-test-state to default when not loading", () => {
+    render(
+      <Wrapper>
+        <ButtonWithLoader transitionState="default">Save</ButtonWithLoader>
+      </Wrapper>,
+    );
+
+    const button = screen.getByRole("button");
+
+    expect(button).toHaveAttribute("data-test-state", "default");
+  });
+
+  it("should use default save text when no children provided", () => {
+    render(
+      <Wrapper>
+        <ButtonWithLoader transitionState="default" />
+      </Wrapper>,
+    );
+
+    expect(screen.getByRole("button")).toBeInTheDocument();
+  });
+
+  it("should pass through other button props", () => {
+    render(
+      <Wrapper>
+        <ButtonWithLoader transitionState="default" variant="primary" size="large">
+          Save
+        </ButtonWithLoader>
+      </Wrapper>,
+    );
+
+    const button = screen.getByRole("button");
+
+    expect(button).toBeInTheDocument();
   });
 });

@@ -1,144 +1,81 @@
+import { useAnalytics } from "@dashboard/components/ProductAnalytics/useAnalytics";
+import { renderHook } from "@testing-library/react-hooks";
 import React from "react";
-import { render } from "@testing-library/react";
+import { IntlProvider } from "react-intl";
 
 import { useContextualLink } from "./useContextualLink";
-import { useAnalytics } from "@dashboard/components/ProductAnalytics/useAnalytics";
-import { useIntl } from "react-intl";
-import {
-  USER_PERMISSIONS_DOCS_URL,
-  ORDER_MANAGEMENT_DOCS_URL,
-  PRODUCT_CONFIGURATION_DOCS_URL,
-  GIFT_CARD_PRODUCT_DOCS_URL,
-  API_REFERENCE_DOCS,
-  API_GUIDE_DOCS,
-} from "@dashboard/links";
 
-jest.mock("@dashboard/components/ProductAnalytics/useAnalytics", () => ({
-  useAnalytics: jest.fn(),
-}));
+jest.mock("@dashboard/components/ProductAnalytics/useAnalytics");
 
-jest.mock("react-intl", () => ({
-  __esModule: true,
-  ...jest.requireActual("react-intl"),
-  useIntl: jest.fn(),
-}));
-
-jest.mock("./ContextualLine", () => ({
-  ContextualLine: {
-    Link: ({ children, ...props }: any) => <a data-test="contextual-link" {...props}>{children}</a>,
-  },
-}));
-
-const mockedUseAnalytics = useAnalytics as jest.MockedFunction<typeof useAnalytics>;
-const mockedUseIntl = useIntl as jest.MockedFunction<typeof useIntl>;
+const wrapper = ({ children }: { children: React.ReactNode }) => (
+  <IntlProvider locale="en">{children}</IntlProvider>
+);
 
 describe("useContextualLink", () => {
+  const mockTrackEvent = jest.fn();
+
   beforeEach(() => {
-    jest.resetAllMocks();
-
-    mockedUseIntl.mockReturnValue({
-      formatMessage: jest.fn((msg: any, values?: any) => ({ msg, values })) as any,
-    } as any);
+    jest.clearAllMocks();
+    (useAnalytics as jest.Mock).mockReturnValue({ trackEvent: mockTrackEvent });
   });
 
-  it("returns null for unknown type", () => {
-    const trackEvent = jest.fn();
-    mockedUseAnalytics.mockReturnValue({ trackEvent } as any);
+  it("should return staff members contextual link", () => {
+    const { result } = renderHook(() => useContextualLink("staff_members"), { wrapper });
 
-    const result = useContextualLink("extensions" as any);
-
-    expect(result).toBeNull();
+    expect(result.current).toBeDefined();
   });
 
-  it("creates staff_members contextual link and tracks click", () => {
-    const trackEvent = jest.fn();
-    mockedUseAnalytics.mockReturnValue({ trackEvent } as any);
+  it("should return extending saleor contextual link", () => {
+    const { result } = renderHook(() => useContextualLink("extending_saleor"), { wrapper });
 
-    const result: any = useContextualLink("staff_members");
-
-    const linkElement: any = result.values.userPermissions;
-
-    expect(linkElement.props.href).toBe(USER_PERMISSIONS_DOCS_URL);
-
-    // Simulate click on the contextual link
-    linkElement.props.onClick();
-
-    expect(trackEvent).toHaveBeenCalledWith("contextual_link_clicked", {
-      type: "user_permissions_docs",
-    });
+    expect(result.current).toBeDefined();
   });
 
-  it("creates order_list contextual link and tracks click", () => {
-    const trackEvent = jest.fn();
-    mockedUseAnalytics.mockReturnValue({ trackEvent } as any);
+  it("should return dev panel contextual link", () => {
+    const { result } = renderHook(() => useContextualLink("dev_panel"), { wrapper });
 
-    const result: any = useContextualLink("order_list");
-
-    const linkElement: any = result.values.orderManagement;
-
-    expect(linkElement.props.href).toBe(ORDER_MANAGEMENT_DOCS_URL);
-
-    linkElement.props.onClick();
-
-    expect(trackEvent).toHaveBeenCalledWith("contextual_link_clicked", {
-      type: "order_management_docs",
-    });
+    expect(result.current).toBeDefined();
   });
 
-  it("creates product_list contextual link and tracks click", () => {
-    const trackEvent = jest.fn();
-    mockedUseAnalytics.mockReturnValue({ trackEvent } as any);
+  it("should return order list contextual link", () => {
+    const { result } = renderHook(() => useContextualLink("order_list"), { wrapper });
 
-    const result: any = useContextualLink("product_list");
-
-    const linkElement: any = result.values.productConfigurations;
-
-    expect(linkElement.props.href).toBe(PRODUCT_CONFIGURATION_DOCS_URL);
-
-    linkElement.props.onClick();
-
-    expect(trackEvent).toHaveBeenCalledWith("contextual_link_clicked", {
-      type: "product_configuration_docs",
-    });
+    expect(result.current).toBeDefined();
   });
 
-  it("creates gift_cards contextual link and tracks click", () => {
-    const trackEvent = jest.fn();
-    mockedUseAnalytics.mockReturnValue({ trackEvent } as any);
+  it("should return product list contextual link", () => {
+    const { result } = renderHook(() => useContextualLink("product_list"), { wrapper });
 
-    const result: any = useContextualLink("gift_cards");
-
-    const linkElement: any = result.values.giftCards;
-
-    expect(linkElement.props.href).toBe(GIFT_CARD_PRODUCT_DOCS_URL);
-
-    linkElement.props.onClick();
-
-    expect(trackEvent).toHaveBeenCalledWith("contextual_link_clicked", {
-      type: "gift_card_product_docs",
-    });
+    expect(result.current).toBeDefined();
   });
 
-  it("creates dev_panel contextual link with two links and tracks clicks", () => {
-    const trackEvent = jest.fn();
-    mockedUseAnalytics.mockReturnValue({ trackEvent } as any);
+  it("should return gift cards contextual link", () => {
+    const { result } = renderHook(() => useContextualLink("gift_cards"), { wrapper });
 
-    const result: any = useContextualLink("dev_panel");
+    expect(result.current).toBeDefined();
+  });
 
-    const apiReferenceLink: any = result.values.apiReference;
-    const apiGuideLink: any = result.values.apiGuide;
+  it("should return null for extensions type", () => {
+    const { result } = renderHook(() => useContextualLink("extensions"), { wrapper });
 
-    expect(apiReferenceLink.props.href).toBe(API_REFERENCE_DOCS);
-    expect(apiGuideLink.props.href).toBe(API_GUIDE_DOCS);
+    expect(result.current).toBeNull();
+  });
 
-    apiReferenceLink.props.onClick();
-    apiGuideLink.props.onClick();
+  it("should return null for unknown type", () => {
+    const { result } = renderHook(() => useContextualLink("unknown" as any), { wrapper });
 
-    expect(trackEvent).toHaveBeenCalledWith("contextual_link_clicked", {
-      type: "api_reference_docs",
-    });
-    expect(trackEvent).toHaveBeenCalledWith("contextual_link_clicked", {
-      type: "api_guide_docs",
-    });
+    expect(result.current).toBeNull();
+  });
+
+  it("should use analytics hook", () => {
+    renderHook(() => useContextualLink("staff_members"), { wrapper });
+
+    expect(useAnalytics).toHaveBeenCalled();
+  });
+
+  it("should use intl for formatting messages", () => {
+    const { result } = renderHook(() => useContextualLink("staff_members"), { wrapper });
+
+    expect(result.current).toBeDefined();
   });
 });

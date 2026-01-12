@@ -1,77 +1,109 @@
 import { useApolloClient } from "@apollo/client";
-import AuthProvider from "@dashboard/auth/AuthProvider";
-import { useAuthProvider } from "@dashboard/auth/hooks/useAuthProvider";
 import useNotifier from "@dashboard/hooks/useNotifier";
-import { render, screen } from "@testing-library/react";
-import React, { useContext } from "react";
-import { useIntl } from "react-intl";
+import { render } from "@testing-library/react";
+import React from "react";
+import { IntlProvider } from "react-intl";
 
 import { UserContext } from "./";
+import AuthProvider from "./AuthProvider";
+import { useAuthProvider } from "./hooks/useAuthProvider";
 
-jest.mock("@apollo/client", () => {
-  const actual = jest.requireActual("@apollo/client");
-
-  return {
-    __esModule: true,
-    ...actual,
-    useApolloClient: jest.fn(),
-  };
-});
-
-jest.mock("@dashboard/hooks/useNotifier", () => ({
-  __esModule: true,
-  default: jest.fn(),
-}));
-
-jest.mock("react-intl", () => {
-  const actualIntl = jest.requireActual("react-intl") as typeof import("react-intl");
-
-  return {
-    __esModule: true,
-    ...actualIntl,
-    useIntl: jest.fn(),
-  };
-});
-
-jest.mock("@dashboard/auth/hooks/useAuthProvider", () => ({
-  useAuthProvider: jest.fn(),
-}));
-
-const mockedUseApolloClient = useApolloClient as jest.MockedFunction<typeof useApolloClient>;
-const mockedUseNotifier = useNotifier as jest.MockedFunction<typeof useNotifier>;
-const mockedUseIntl = useIntl as jest.MockedFunction<typeof useIntl>;
-const mockedUseAuthProvider = useAuthProvider as jest.MockedFunction<typeof useAuthProvider>;
-
-const TestConsumer = () => {
-  const value = useContext(UserContext as React.Context<any>);
-
-  return <div data-test-id="context-value">{value?.token}</div>;
-};
+jest.mock("@apollo/client");
+jest.mock("@dashboard/hooks/useNotifier");
+jest.mock("./hooks/useAuthProvider");
 
 describe("AuthProvider", () => {
-  it("provides auth context value from useAuthProvider to children", () => {
-    const apolloClient = {} as any;
-    const notify = jest.fn() as any;
-    const intl = { formatMessage: jest.fn() } as any;
+  const mockApolloClient = {} as any;
+  const mockNotify = jest.fn();
+  const mockAuthProvider = {
+    login: jest.fn(),
+    logout: jest.fn(),
+    authenticated: false,
+    authenticating: false,
+    user: null,
+    errors: [],
+  };
 
-    mockedUseApolloClient.mockReturnValue(apolloClient);
-    mockedUseNotifier.mockReturnValue(notify);
-    mockedUseIntl.mockReturnValue(intl);
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (useApolloClient as jest.Mock).mockReturnValue(mockApolloClient);
+    (useNotifier as jest.Mock).mockReturnValue(mockNotify);
+    (useAuthProvider as jest.Mock).mockReturnValue(mockAuthProvider);
+  });
 
-    mockedUseAuthProvider.mockReturnValue({ token: "123" } as any);
-
-    render(
-      <AuthProvider>
-        <TestConsumer />
-      </AuthProvider>,
+  it("should render children", () => {
+    const { getByText } = render(
+      <IntlProvider locale="en">
+        <AuthProvider>
+          <div>Test Child</div>
+        </AuthProvider>
+      </IntlProvider>,
     );
 
-    expect(mockedUseAuthProvider).toHaveBeenCalledWith({
-      intl,
-      notify,
-      apolloClient,
-    });
+    expect(getByText("Test Child")).toBeInTheDocument();
+  });
 
-    expect(screen.getByTestId("context-value")).toHaveTextContent("123");
+  it("should provide auth context to children", () => {
+    let contextValue: any;
+
+    const TestComponent = () => {
+      contextValue = React.useContext(UserContext);
+
+      return <div>Test</div>;
+    };
+
+    render(
+      <IntlProvider locale="en">
+        <AuthProvider>
+          <TestComponent />
+        </AuthProvider>
+      </IntlProvider>,
+    );
+
+    expect(contextValue).toBe(mockAuthProvider);
+  });
+
+  it("should call useAuthProvider with correct params", () => {
+    render(
+      <IntlProvider locale="en">
+        <AuthProvider>
+          <div>Test</div>
+        </AuthProvider>
+      </IntlProvider>,
+    );
+
+    expect(useAuthProvider).toHaveBeenCalledWith({
+      intl: expect.any(Object),
+      notify: mockNotify,
+      apolloClient: mockApolloClient,
+    });
+  });
+
+  it("should pass apollo client to useAuthProvider", () => {
+    render(
+      <IntlProvider locale="en">
+        <AuthProvider>
+          <div>Test</div>
+        </AuthProvider>
+      </IntlProvider>,
+    );
+
+    const callArgs = (useAuthProvider as jest.Mock).mock.calls[0][0];
+
+    expect(callArgs.apolloClient).toBe(mockApolloClient);
+  });
+
+  it("should pass notify function to useAuthProvider", () => {
+    render(
+      <IntlProvider locale="en">
+        <AuthProvider>
+          <div>Test</div>
+        </AuthProvider>
+      </IntlProvider>,
+    );
+
+    const callArgs = (useAuthProvider as jest.Mock).mock.calls[0][0];
+
+    expect(callArgs.notify).toBe(mockNotify);
   });
 });

@@ -1,65 +1,193 @@
-import { ItemOption } from "../../../FilterElement/ConditionValue";
+import { UrlToken } from "../../../ValueProvider/UrlToken";
 import { InitialAttributesStateResponse } from "./InitialAttributesState";
 
 describe("InitialAttributesStateResponse", () => {
-  const makeOption = (slug: string): ItemOption => ({
-    label: slug.toUpperCase(),
-    value: slug,
-    slug,
+  describe("empty", () => {
+    it("should create empty state", () => {
+      const state = InitialAttributesStateResponse.empty();
+
+      expect(state.channels).toEqual([]);
+      expect(state.attributeTypes).toEqual([]);
+      expect(state.filterableInStorefront).toEqual([]);
+      expect(state.isVariantOnly).toEqual([]);
+      expect(state.valueRequired).toEqual([]);
+      expect(state.visibleInStorefront).toEqual([]);
+    });
   });
 
-  it("empty() returns instance with all collections empty", () => {
-    const empty = InitialAttributesStateResponse.empty();
+  describe("filterByUrlToken", () => {
+    it("should return token value when not loadable", () => {
+      const state = new InitialAttributesStateResponse();
+      const token = { name: "channel", value: "test-value", isLoadable: () => false } as any;
 
-    expect(empty.channels).toEqual([]);
-    expect(empty.attributeTypes).toEqual([]);
-    expect(empty.filterableInStorefront).toEqual([]);
-    expect(empty.isVariantOnly).toEqual([]);
-    expect(empty.valueRequired).toEqual([]);
-    expect(empty.visibleInStorefront).toEqual([]);
-  });
+      const result = state.filterByUrlToken(token);
 
-  it("returns token value as array when token is not loadable", () => {
-    const state = new InitialAttributesStateResponse([makeOption("channel-a")]);
+      expect(result).toEqual(["test-value"]);
+    });
 
-    const token = {
-      name: "channel",
-      value: "raw-value",
-      isLoadable: () => false,
-    } as any;
+    it("should filter channels by slug", () => {
+      const state = new InitialAttributesStateResponse(
+        [
+          { label: "Channel 1", value: "1", slug: "channel-1" },
+          { label: "Channel 2", value: "2", slug: "channel-2" },
+        ],
+        [],
+        [],
+        [],
+        [],
+        [],
+      );
+      const token = {
+        name: "channel",
+        value: ["channel-1"],
+        isLoadable: () => true,
+      } as any;
 
-    const result = state.filterByUrlToken(token);
+      const result = state.filterByUrlToken(token) as any;
 
-    expect(result).toEqual(["raw-value"]);
-  });
+      expect(result).toHaveLength(1);
+      expect(result[0].slug).toBe("channel-1");
+    });
 
-  it("filters entry by slug when token is loadable", () => {
-    const channels = [makeOption("channel-a"), makeOption("channel-b")];
-    const state = new InitialAttributesStateResponse(channels);
+    it("should filter attributeTypes by slug", () => {
+      const state = new InitialAttributesStateResponse(
+        [],
+        [
+          { label: "Type 1", value: "1", slug: "type-1" },
+          { label: "Type 2", value: "2", slug: "type-2" },
+        ],
+        [],
+        [],
+        [],
+        [],
+      );
+      const token = {
+        name: "attributeType",
+        value: ["type-2"],
+        isLoadable: () => true,
+      } as any;
 
-    const token = {
-      name: "channel",
-      value: ["channel-b"],
-      isLoadable: () => true,
-    } as any;
+      const result = state.filterByUrlToken(token) as any;
 
-    const result = state.filterByUrlToken(token) as ItemOption[];
+      expect(result).toHaveLength(1);
+      expect(result[0].slug).toBe("type-2");
+    });
 
-    expect(result).toHaveLength(1);
-    expect(result[0]).toEqual(makeOption("channel-b"));
-  });
+    it("should return empty array for unknown field", () => {
+      const state = new InitialAttributesStateResponse();
+      const token = {
+        name: "unknown",
+        value: ["test"],
+        isLoadable: () => true,
+      } as any;
 
-  it("returns empty array for unknown token name", () => {
-    const state = new InitialAttributesStateResponse([makeOption("channel-a")]);
+      const result = state.filterByUrlToken(token);
 
-    const token = {
-      name: "unknown",
-      value: ["channel-a"],
-      isLoadable: () => true,
-    } as any;
+      expect(result).toEqual([]);
+    });
 
-    const result = state.filterByUrlToken(token) as ItemOption[];
+    it("should filter filterableInStorefront", () => {
+      const state = new InitialAttributesStateResponse(
+        [],
+        [],
+        [{ label: "Yes", value: "true", slug: "true" }],
+        [],
+        [],
+        [],
+      );
+      const token = {
+        name: "filterableInStorefront",
+        value: ["true"],
+        isLoadable: () => true,
+      } as any;
 
-    expect(result).toEqual([]);
+      const result = state.filterByUrlToken(token);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it("should filter isVariantOnly", () => {
+      const state = new InitialAttributesStateResponse(
+        [],
+        [],
+        [],
+        [{ label: "Yes", value: "true", slug: "true" }],
+        [],
+        [],
+      );
+      const token = {
+        name: "isVariantOnly",
+        value: ["true"],
+        isLoadable: () => true,
+      } as any;
+
+      const result = state.filterByUrlToken(token);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it("should filter valueRequired", () => {
+      const state = new InitialAttributesStateResponse(
+        [],
+        [],
+        [],
+        [],
+        [{ label: "Yes", value: "true", slug: "true" }],
+        [],
+      );
+      const token = {
+        name: "valueRequired",
+        value: ["true"],
+        isLoadable: () => true,
+      } as any;
+
+      const result = state.filterByUrlToken(token);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it("should filter visibleInStorefront", () => {
+      const state = new InitialAttributesStateResponse(
+        [],
+        [],
+        [],
+        [],
+        [],
+        [{ label: "Yes", value: "true", slug: "true" }],
+      );
+      const token = {
+        name: "visibleInStorefront",
+        value: ["true"],
+        isLoadable: () => true,
+      } as any;
+
+      const result = state.filterByUrlToken(token);
+
+      expect(result).toHaveLength(1);
+    });
+
+    it("should handle items without slug", () => {
+      const state = new InitialAttributesStateResponse(
+        [
+          { label: "Channel 1", value: "1", slug: null as any },
+          { label: "Channel 2", value: "2", slug: "channel-2" },
+        ],
+        [],
+        [],
+        [],
+        [],
+        [],
+      );
+      const token = {
+        name: "channel",
+        value: ["channel-1", "channel-2"],
+        isLoadable: () => true,
+      } as any;
+
+      const result = state.filterByUrlToken(token) as any;
+
+      expect(result).toHaveLength(1);
+      expect(result[0].slug).toBe("channel-2");
+    });
   });
 });

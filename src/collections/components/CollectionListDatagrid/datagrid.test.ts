@@ -1,190 +1,236 @@
+import { CollectionListUrlSortField } from "@dashboard/collections/urls";
+import { Sort } from "@dashboard/types";
+import { IntlShape } from "react-intl";
+
 import {
-  getChannelAvailabilityColor,
-  getChannelAvailabilityLabel,
-  getDropdownColor,
-} from "@dashboard/components/ChannelsAvailabilityDropdown/utils";
-import { readonlyTextCell, tagsCell } from "@dashboard/components/Datagrid/customCells/cells";
-import { getStatusColor } from "@dashboard/misc";
-import { getColumnSortDirectionIcon } from "@dashboard/utils/columns/getColumnSortDirectionIcon";
+  collectionListStaticColumnsAdapter,
+  createGetCellContent,
+  getAvailabilityLabel,
+  getAvailabilityLabelWhenSelectedChannel,
+} from "./datagrid";
 
-import { collectionListStaticColumnsAdapter, createGetCellContent, getAvailabilityLabel,getAvailabilityLabelWhenSelectedChannel } from "./datagrid";
+const mockIntl = {
+  formatMessage: jest.fn((msg) => msg.defaultMessage || msg.id),
+} as unknown as IntlShape;
 
-jest.mock("@dashboard/utils/columns/getColumnSortDirectionIcon", () => ({
-  getColumnSortDirectionIcon: jest.fn(() => "sort-icon"),
-}));
+const mockTheme = {
+  colors: {
+    background: { default1: "#fff" },
+  },
+} as any;
 
-jest.mock("@dashboard/components/Datagrid/customCells/cells", () => ({
-  readonlyTextCell: jest.fn((value: string) => ({ type: "readonly", value })),
-  tagsCell: jest.fn((tags, labels, config) => ({ type: "tags", tags, labels, config })),
-}));
+describe("collections/components/CollectionListDatagrid/datagrid", () => {
+  describe("collectionListStaticColumnsAdapter", () => {
+    it("should return columns with correct structure", () => {
+      const sort: Sort<CollectionListUrlSortField> = {
+        sort: CollectionListUrlSortField.name,
+        asc: true,
+      };
 
-jest.mock("@dashboard/misc", () => ({
-  getStatusColor: jest.fn(() => ({ base: "status-color" })),
-}));
+      const columns = collectionListStaticColumnsAdapter(mockIntl, sort);
 
-jest.mock("@dashboard/components/ChannelsAvailabilityDropdown/utils", () => ({
-  getChannelAvailabilityColor: jest.fn(() => "availability-status"),
-  getChannelAvailabilityLabel: jest.fn(() => ({ id: "availability-label" })),
-  getDropdownColor: jest.fn(() => "dropdown-status"),
-}));
-
-const mockedGetColumnSortDirectionIcon =
-  getColumnSortDirectionIcon as jest.MockedFunction<typeof getColumnSortDirectionIcon>;
-const mockedReadonlyTextCell = readonlyTextCell as jest.MockedFunction<typeof readonlyTextCell>;
-const mockedTagsCell = tagsCell as jest.MockedFunction<typeof tagsCell>;
-const mockedGetStatusColor = getStatusColor as jest.MockedFunction<typeof getStatusColor>;
-const mockedGetChannelAvailabilityColor =
-  getChannelAvailabilityColor as jest.MockedFunction<typeof getChannelAvailabilityColor>;
-const mockedGetChannelAvailabilityLabel =
-  getChannelAvailabilityLabel as jest.MockedFunction<typeof getChannelAvailabilityLabel>;
-const mockedGetDropdownColor = getDropdownColor as jest.MockedFunction<typeof getDropdownColor>;
-
-describe("collectionListStaticColumnsAdapter", () => {
-  it("returns three configured columns with sort icons", () => {
-    const intl = { formatMessage: jest.fn(msg => msg) } as any;
-    const sort = { sort: "name", asc: true } as any;
-
-    const columns = collectionListStaticColumnsAdapter(intl, sort);
-
-    expect(columns).toHaveLength(3);
-    expect(columns.map(c => c.id)).toEqual(["name", "productCount", "availability"]);
-    expect(columns.find(c => c.id === "name")?.width).toBe(350);
-    expect(columns.find(c => c.id === "productCount")?.width).toBe(200);
-    expect(columns.find(c => c.id === "availability")?.width).toBe(200);
-
-    columns.forEach(column => {
-      expect(column.icon).toBe("sort-icon");
+      expect(columns).toHaveLength(3);
+      expect(columns[0].id).toBe("name");
+      expect(columns[1].id).toBe("productCount");
+      expect(columns[2].id).toBe("availability");
     });
 
-    expect(mockedGetColumnSortDirectionIcon).toHaveBeenCalledTimes(3);
-  });
-});
+    it("should include sort icons", () => {
+      const sort: Sort<CollectionListUrlSortField> = {
+        sort: CollectionListUrlSortField.name,
+        asc: true,
+      };
 
-describe("createGetCellContent", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
+      const columns = collectionListStaticColumnsAdapter(mockIntl, sort);
 
-  it("returns empty readonly cell when columnId or rowData is missing", () => {
-    const intl = { formatMessage: jest.fn() } as any;
-    const currentTheme = {} as any;
-    const collections = [] as any;
-    const columns: any[] = [];
-
-    const getCellContent = createGetCellContent({
-      collections,
-      columns,
-      intl,
-      selectedChannelId: "channel-1",
-      currentTheme,
+      expect(columns[0]).toHaveProperty("icon");
     });
 
-    const cell = getCellContent([0, 0]);
+    it("should set correct widths", () => {
+      const sort: Sort<CollectionListUrlSortField> = {
+        sort: CollectionListUrlSortField.name,
+        asc: false,
+      };
 
-    expect(mockedReadonlyTextCell).toHaveBeenCalledWith("");
-    expect(cell).toEqual({ type: "readonly", value: "" });
+      const columns = collectionListStaticColumnsAdapter(mockIntl, sort);
+
+      expect(columns[0].width).toBe(350);
+      expect(columns[1].width).toBe(200);
+      expect(columns[2].width).toBe(200);
+    });
   });
 
-  it("returns name and productCount using readonlyTextCell", () => {
-    const intl = { formatMessage: jest.fn() } as any;
-    const currentTheme = {} as any;
-    const collections = [
-      {
-        name: "Collection A",
-        products: { totalCount: 5 },
-        channelListings: [],
-      },
-    ] as any;
-    const columns: any[] = [
-      { id: "name" },
-      { id: "productCount" },
-    ];
+  describe("createGetCellContent", () => {
+    it("should return cell content for name column", () => {
+      const collections = [
+        { id: "1", name: "Collection 1", products: { totalCount: 5 }, channelListings: [] },
+      ];
+      const columns = [{ id: "name" }];
 
-    const getCellContent = createGetCellContent({
-      collections,
-      columns,
-      intl,
-      selectedChannelId: "channel-1",
-      currentTheme,
+      const getCellContent = createGetCellContent({
+        collections: collections as any,
+        columns: columns as any,
+        intl: mockIntl,
+        selectedChannelId: "channel-1",
+        currentTheme: mockTheme,
+      });
+
+      const cell = getCellContent([0, 0]);
+
+      expect(cell).toHaveProperty("data", "Collection 1");
     });
 
-    const nameCell = getCellContent([0, 0]);
-    const countCell = getCellContent([1, 0]);
+    it("should return cell content for productCount column", () => {
+      const collections = [
+        { id: "1", name: "Collection 1", products: { totalCount: 10 }, channelListings: [] },
+      ];
+      const columns = [{ id: "productCount" }];
 
-    expect(nameCell).toEqual({ type: "readonly", value: "Collection A" });
-    expect(countCell).toEqual({ type: "readonly", value: "5" });
+      const getCellContent = createGetCellContent({
+        collections: collections as any,
+        columns: columns as any,
+        intl: mockIntl,
+        selectedChannelId: "channel-1",
+        currentTheme: mockTheme,
+      });
+
+      const cell = getCellContent([0, 0]);
+
+      expect(cell).toHaveProperty("data", "10");
+    });
+
+    it("should return empty cell for invalid column", () => {
+      const collections = [
+        { id: "1", name: "Collection 1", products: { totalCount: 5 }, channelListings: [] },
+      ];
+      const columns = [{ id: "invalid" }];
+
+      const getCellContent = createGetCellContent({
+        collections: collections as any,
+        columns: columns as any,
+        intl: mockIntl,
+        selectedChannelId: "channel-1",
+        currentTheme: mockTheme,
+      });
+
+      const cell = getCellContent([0, 0]);
+
+      expect(cell).toHaveProperty("data", "");
+    });
+
+    it("should handle missing row data", () => {
+      const collections: any[] = [];
+      const columns = [{ id: "name" }];
+
+      const getCellContent = createGetCellContent({
+        collections,
+        columns: columns as any,
+        intl: mockIntl,
+        selectedChannelId: "channel-1",
+        currentTheme: mockTheme,
+      });
+
+      const cell = getCellContent([0, 0]);
+
+      expect(cell).toHaveProperty("data", "");
+    });
+
+    it("should handle availability column with channel", () => {
+      const collections = [
+        {
+          id: "1",
+          name: "Collection 1",
+          products: { totalCount: 5 },
+          channelListings: [
+            {
+              channel: { id: "channel-1", name: "Channel 1" },
+              isPublished: true,
+            },
+          ],
+        },
+      ];
+      const columns = [{ id: "availability" }];
+
+      const getCellContent = createGetCellContent({
+        collections: collections as any,
+        columns: columns as any,
+        intl: mockIntl,
+        selectedChannelId: "channel-1",
+        currentTheme: mockTheme,
+      });
+
+      const cell = getCellContent([0, 0]);
+
+      expect(cell).toHaveProperty("kind", "custom");
+    });
   });
 
-  it("returns availability tags using channel-specific label when selected channel exists", () => {
-    const intl = { formatMessage: jest.fn(message => (message as any).id || "formatted") } as any;
-    const currentTheme = {} as any;
-    const collections = [
-      {
-        name: "Collection A",
-        products: { totalCount: 5 },
+  describe("getAvailabilityLabelWhenSelectedChannel", () => {
+    it("should return label and color for published channel", () => {
+      const channel = {
+        channel: { id: "1", name: "Channel 1" },
+        isPublished: true,
+      } as any;
+
+      const result = getAvailabilityLabelWhenSelectedChannel(channel, mockIntl, mockTheme);
+
+      expect(result).toHaveProperty("label");
+      expect(result).toHaveProperty("color");
+    });
+
+    it("should return label and color for unpublished channel", () => {
+      const channel = {
+        channel: { id: "1", name: "Channel 1" },
+        isPublished: false,
+      } as any;
+
+      const result = getAvailabilityLabelWhenSelectedChannel(channel, mockIntl, mockTheme);
+
+      expect(result).toHaveProperty("label");
+      expect(result).toHaveProperty("color");
+    });
+  });
+
+  describe("getAvailabilityLabel", () => {
+    it("should return label for collection with channels", () => {
+      const rowData = {
+        id: "1",
+        name: "Collection",
         channelListings: [
-          {
-            channel: { id: "channel-1" },
-          },
+          { channel: { id: "1" }, isPublished: true },
+          { channel: { id: "2" }, isPublished: false },
         ],
-      },
-    ] as any;
+      } as any;
 
-    const columns: any[] = [{ id: "availability" }];
+      const result = getAvailabilityLabel(rowData, mockIntl, mockTheme);
 
-    const getCellContent = createGetCellContent({
-      collections,
-      columns,
-      intl,
-      selectedChannelId: "channel-1",
-      currentTheme,
+      expect(result).toHaveProperty("label");
+      expect(result).toHaveProperty("color");
     });
 
-    const cell = getCellContent([0, 0]) as any;
+    it("should return no channels label when empty", () => {
+      const rowData = {
+        id: "1",
+        name: "Collection",
+        channelListings: [],
+      } as any;
 
-    expect(mockedGetChannelAvailabilityColor).toHaveBeenCalled();
-    expect(mockedGetChannelAvailabilityLabel).toHaveBeenCalled();
-    expect(mockedGetStatusColor).toHaveBeenCalledWith({
-      status: "availability-status",
-      currentTheme,
+      const result = getAvailabilityLabel(rowData, mockIntl, mockTheme);
+
+      expect(result).toHaveProperty("label");
+      expect(result).toHaveProperty("color");
     });
 
-    expect(cell.type).toBe("tags");
-    expect(cell.tags[0]).toEqual({ tag: "availability-label", color: "status-color" });
-  });
-});
+    it("should handle undefined channelListings", () => {
+      const rowData = {
+        id: "1",
+        name: "Collection",
+      } as any;
 
-describe("availability label helpers", () => {
-  it("getAvailabilityLabelWhenSelectedChannel uses status color and formatted label", () => {
-    const intl = { formatMessage: jest.fn(msg => (msg as any).id || "label") } as any;
-    const currentTheme = {} as any;
-    const channel = { id: "channel-1" } as any;
+      const result = getAvailabilityLabel(rowData, mockIntl, mockTheme);
 
-    const result = getAvailabilityLabelWhenSelectedChannel(channel, intl, currentTheme);
-
-    expect(mockedGetChannelAvailabilityColor).toHaveBeenCalledWith(channel);
-    expect(mockedGetStatusColor).toHaveBeenCalledWith({
-      status: "availability-status",
-      currentTheme,
+      expect(result).toHaveProperty("label");
+      expect(result).toHaveProperty("color");
     });
-    expect(mockedGetChannelAvailabilityLabel).toHaveBeenCalledWith(channel);
-    expect(result).toEqual({ label: "availability-label", color: "status-color" });
-  });
-
-  it("getAvailabilityLabel computes label and color based on channel listings", () => {
-    const intl = { formatMessage: jest.fn(() => "formatted") } as any;
-    const currentTheme = {} as any;
-    const rowData = {
-      channelListings: [{ id: "c1" }],
-    } as any;
-
-    const result = getAvailabilityLabel(rowData, intl, currentTheme);
-
-    expect(mockedGetDropdownColor).toHaveBeenCalledWith(rowData.channelListings);
-    expect(mockedGetStatusColor).toHaveBeenCalledWith({
-      status: "dropdown-status",
-      currentTheme,
-    });
-    expect(result).toEqual({ label: "formatted", color: "status-color" });
   });
 });

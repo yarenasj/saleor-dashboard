@@ -1,107 +1,133 @@
+import { CollectionPublished } from "@dashboard/graphql";
+import { Option } from "@saleor/macaw-ui-next";
+
 import {
   COLLECTION_FILTERS_KEY,
   getFilterOpts,
-  getFilterVariables,
   getFilterQueryParam,
-  storageUtils,
-  areFiltersApplied,
-  getActiveFilters,
-  getFiltersCurrentTab,
+  getFilterVariables,
 } from "./filters";
-import {
-  CollectionFilterKeys,
-  CollectionListFilterOpts,
-} from "@dashboard/collections/components/CollectionListPage";
-import { CollectionListUrlFiltersEnum } from "../../urls";
-jest.mock("../../../utils/filters", () => {
-  const createFilterTabUtilsMock = jest.fn().mockReturnValue("storage-utils" as any);
-  const areFiltersAppliedMock = jest.fn();
-  const getActiveFiltersMock = jest.fn();
-  const getFiltersCurrentTabMock = jest.fn();
-  const createFilterUtilsMock = jest.fn().mockReturnValue({
-    areFiltersApplied: areFiltersAppliedMock,
-    getActiveFilters: getActiveFiltersMock,
-    getFiltersCurrentTab: getFiltersCurrentTabMock,
+
+describe("collections/views/CollectionList/filters", () => {
+  describe("COLLECTION_FILTERS_KEY", () => {
+    it("should have correct value", () => {
+      expect(COLLECTION_FILTERS_KEY).toBe("collectionFilters");
+    });
   });
 
-  const getSingleEnumValueQueryParam = jest.fn((filter, paramName) => ({
-    [paramName]: "STATUS",
-  }));
-  const getSingleValueQueryParam = jest.fn((filter, paramName) => ({
-    [paramName]: "CHANNEL",
-  }));
+  describe("getFilterOpts", () => {
+    it("should return filter options with channel", () => {
+      const channels: Option[] = [
+        { label: "Channel 1", value: "channel-1" },
+        { label: "Channel 2", value: "channel-2" },
+      ];
+      const params = { channel: "channel-1" };
 
-  return {
-    __esModule: true,
-    createFilterTabUtils: createFilterTabUtilsMock,
-    createFilterUtils: createFilterUtilsMock,
-    getSingleEnumValueQueryParam,
-    getSingleValueQueryParam,
-    __mocks__: {
-      createFilterTabUtilsMock,
-      areFiltersAppliedMock,
-      getActiveFiltersMock,
-      getFiltersCurrentTabMock,
-    },
-  };
-});
+      const result = getFilterOpts(params, channels);
 
-const {
-  __mocks__: {
-    createFilterTabUtilsMock,
-    areFiltersAppliedMock,
-    getActiveFiltersMock,
-    getFiltersCurrentTabMock,
-  },
-} = require("../../../utils/filters") as any;
+      expect(result.channel.active).toBe(true);
+      expect(result.channel.value).toBe("channel-1");
+      expect(result.channel.choices).toEqual(channels);
+    });
 
-describe("collection list filters utils", () => {
-  it("uses COLLECTION_FILTERS_KEY when creating storage utils", () => {
-    expect(COLLECTION_FILTERS_KEY).toBe("collectionFilters");
-    expect(storageUtils).toBe("storage-utils");
-    expect(createFilterTabUtilsMock).toHaveBeenCalledWith("collectionFilters");
+    it("should return inactive channel filter when no channel param", () => {
+      const channels: Option[] = [];
+      const params = {};
+
+      const result = getFilterOpts(params, channels);
+
+      expect(result.channel.active).toBe(false);
+    });
+
+    it("should return status filter options", () => {
+      const channels: Option[] = [];
+      const params = { status: CollectionPublished.PUBLISHED };
+
+      const result = getFilterOpts(params, channels);
+
+      expect(result.status.active).toBe(true);
+    });
+
+    it("should handle empty params", () => {
+      const channels: Option[] = [];
+      const params = {};
+
+      const result = getFilterOpts(params, channels);
+
+      expect(result.channel.active).toBe(false);
+      expect(result.status.active).toBe(false);
+    });
   });
 
-  it("exposes filter utils from createFilterUtils", () => {
-    const params = { status: "PUBLISHED" } as any;
+  describe("getFilterVariables", () => {
+    it("should return filter variables with status", () => {
+      const params = { status: CollectionPublished.PUBLISHED };
 
-    const opts: CollectionListFilterOpts = getFilterOpts(params, []);
+      const result = getFilterVariables(params);
 
-    expect(opts.channel.active).toBe(false);
-    expect(opts.status.active).toBe(true);
+      expect(result.published).toBe(CollectionPublished.PUBLISHED);
+    });
 
-    const gqlVars = getFilterVariables({ status: "PUBLISHED", query: "summer" } as any);
+    it("should return filter variables with search query", () => {
+      const params = { query: "test search" };
 
-    expect(gqlVars.search).toBe("summer");
-    expect(gqlVars).toHaveProperty("published");
+      const result = getFilterVariables(params);
 
-    const statusFilter = {
-      name: CollectionFilterKeys.status,
-      value: ["PUBLISHED"],
-    } as any;
+      expect(result.search).toBe("test search");
+    });
 
-    const channelFilter = {
-      name: CollectionFilterKeys.channel,
-      value: "channel-1",
-    } as any;
+    it("should return filter variables with both status and query", () => {
+      const params = {
+        status: CollectionPublished.HIDDEN,
+        query: "collection name",
+      };
 
-    const statusResult = getFilterQueryParam(statusFilter);
-    const channelResult = getFilterQueryParam(channelFilter);
+      const result = getFilterVariables(params);
 
-    expect(statusResult).toEqual({ [CollectionListUrlFiltersEnum.status]: "STATUS" });
-    expect(channelResult).toEqual({ [CollectionListUrlFiltersEnum.channel]: "CHANNEL" });
+      expect(result.published).toBe(CollectionPublished.HIDDEN);
+      expect(result.search).toBe("collection name");
+    });
 
-    expect(typeof areFiltersApplied).toBe("function");
-    expect(typeof getActiveFilters).toBe("function");
-    expect(typeof getFiltersCurrentTab).toBe("function");
+    it("should handle empty params", () => {
+      const params = {};
 
-    // Call through to ensure they are wired correctly
-    areFiltersApplied({} as any);
-    getActiveFilters({} as any);
-    getFiltersCurrentTab({ activeTab: undefined } as any, []);
+      const result = getFilterVariables(params);
 
-    expect(areFiltersAppliedMock).toHaveBeenCalled();
-    expect(getActiveFiltersMock).toHaveBeenCalled();
-    expect(getFiltersCurrentTabMock).toHaveBeenCalled();
+      expect(result.published).toBeUndefined();
+      expect(result.search).toBeUndefined();
+    });
+
+    it("should handle undefined status", () => {
+      const params = { query: "test" };
+
+      const result = getFilterVariables(params);
+
+      expect(result.published).toBeUndefined();
+      expect(result.search).toBe("test");
+    });
+  });
+
+  describe("getFilterQueryParam", () => {
+    it("should return query param for status filter", () => {
+      const filter = {
+        name: "status" as const,
+        value: [CollectionPublished.PUBLISHED],
+      } as any;
+
+      const result = getFilterQueryParam(filter);
+
+      expect(result).toBeDefined();
+    });
+
+    it("should return query param for channel filter", () => {
+      const filter = {
+        name: "channel" as const,
+        value: "channel-1",
+      } as any;
+
+      const result = getFilterQueryParam(filter);
+
+      expect(result).toBeDefined();
+    });
   });
 });

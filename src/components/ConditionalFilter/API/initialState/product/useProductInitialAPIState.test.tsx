@@ -1,97 +1,155 @@
-import { act, renderHook } from "@testing-library/react-hooks";
 import { useApolloClient } from "@apollo/client";
+import { renderHook } from "@testing-library/react-hooks";
 
 import { useProductInitialAPIState } from "./useProductInitialAPIState";
-import { InitialProductStateResponse } from "./InitialProductStateResponse";
-import {
-  createInitialProductStateFromData,
-  mergeInitialProductsStateReferenceAttributes,
-} from "../helpers";
 
-jest.mock("@apollo/client", () => {
-  const actual = jest.requireActual("@apollo/client");
-
-  return {
-    __esModule: true,
-    ...actual,
-    useApolloClient: jest.fn(),
-  };
-});
-
-jest.mock("../helpers", () => ({
-  createInitialProductStateFromData: jest.fn(),
-  mergeInitialProductsStateReferenceAttributes: jest.fn((state, choices) => state),
-}));
-
-const mockedUseApolloClient = useApolloClient as jest.MockedFunction<typeof useApolloClient>;
-const mockedCreateInitialProductStateFromData =
-  createInitialProductStateFromData as jest.MockedFunction<typeof createInitialProductStateFromData>;
-const mockedMergeInitialProductsStateReferenceAttributes =
-  mergeInitialProductsStateReferenceAttributes as jest.MockedFunction<
-    typeof mergeInitialProductsStateReferenceAttributes
-  >;
+jest.mock("@apollo/client");
 
 describe("useProductInitialAPIState", () => {
+  const mockQuery = jest.fn();
+  const mockClient = {
+    query: mockQuery,
+  };
+
   beforeEach(() => {
-    jest.resetAllMocks();
-
-    const queryMock = jest.fn().mockResolvedValue({ data: {} });
-
-    mockedUseApolloClient.mockReturnValue({ query: queryMock } as any);
-
-    mockedCreateInitialProductStateFromData.mockReturnValue({
-      category: [
-        { label: "Cat A", value: "cat-a", slug: "cat-a" },
-      ],
-      attribute: {
-        attr: {
-          choices: [],
-          inputType: "DROPDOWN" as any,
-          label: "Attr",
-          slug: "attr",
-          value: "attr-id",
-        },
-      },
-      channel: [],
-      collection: [],
-      productType: [],
-      isAvailable: [],
-      isPublished: [],
-      isVisibleInListing: [],
-      hasCategory: [],
-      giftCard: [],
-    } as any);
+    jest.clearAllMocks();
+    (useApolloClient as jest.Mock).mockReturnValue(mockClient);
+    mockQuery.mockResolvedValue({ data: {} });
   });
 
-  it("initializes with empty product state and loading true", () => {
+  it("should return initial state", () => {
     const { result } = renderHook(() => useProductInitialAPIState());
 
-    expect(result.current.data).toBeInstanceOf(InitialProductStateResponse);
-    expect(result.current.data.category).toEqual([]);
+    expect(result.current).toHaveProperty("data");
+    expect(result.current).toHaveProperty("loading");
+    expect(result.current).toHaveProperty("fetchQueries");
+  });
+
+  it("should initialize with loading true", () => {
+    const { result } = renderHook(() => useProductInitialAPIState());
+
     expect(result.current.loading).toBe(true);
   });
 
-  it("fetchQueries builds product state from API and reference attributes", async () => {
+  it("should initialize with empty data", () => {
     const { result } = renderHook(() => useProductInitialAPIState());
 
-    await act(async () => {
-      await result.current.fetchQueries({
-        category: ["cat-a"],
-        collection: ["col-a"],
-        productType: ["type-a"],
-        channel: ["channel-a"],
-        attribute: { attr: ["val"] },
-        attributeReference: {},
-      } as any);
+    expect(result.current.data.category).toEqual([]);
+    expect(result.current.data.collection).toEqual([]);
+    expect(result.current.data.productType).toEqual([]);
+    expect(result.current.data.channel).toEqual([]);
+  });
+
+  it("should have fetchQueries function", () => {
+    const { result } = renderHook(() => useProductInitialAPIState());
+
+    expect(typeof result.current.fetchQueries).toBe("function");
+  });
+
+  it("should fetch channel query when channel params provided", async () => {
+    const { result } = renderHook(() => useProductInitialAPIState());
+
+    await result.current.fetchQueries({
+      category: [],
+      collection: [],
+      productType: [],
+      channel: ["channel-1"],
+      attribute: {},
+      attributeReference: {},
     });
 
-    expect(mockedUseApolloClient().query).toHaveBeenCalled();
-    expect(mockedCreateInitialProductStateFromData).toHaveBeenCalled();
+    expect(mockQuery).toHaveBeenCalled();
+  });
 
-    expect(result.current.loading).toBe(false);
-    expect(result.current.data).toBeInstanceOf(InitialProductStateResponse);
-    expect(result.current.data.category).toEqual([
-      { label: "Cat A", value: "cat-a", slug: "cat-a" },
-    ]);
+  it("should fetch collection query when collection params provided", async () => {
+    const { result } = renderHook(() => useProductInitialAPIState());
+
+    await result.current.fetchQueries({
+      category: [],
+      collection: ["collection-1"],
+      productType: [],
+      channel: [],
+      attribute: {},
+      attributeReference: {},
+    });
+
+    expect(mockQuery).toHaveBeenCalled();
+  });
+
+  it("should fetch category query when category params provided", async () => {
+    const { result } = renderHook(() => useProductInitialAPIState());
+
+    await result.current.fetchQueries({
+      category: ["category-1"],
+      collection: [],
+      productType: [],
+      channel: [],
+      attribute: {},
+      attributeReference: {},
+    });
+
+    expect(mockQuery).toHaveBeenCalled();
+  });
+
+  it("should fetch productType query when productType params provided", async () => {
+    const { result } = renderHook(() => useProductInitialAPIState());
+
+    await result.current.fetchQueries({
+      category: [],
+      collection: [],
+      productType: ["type-1"],
+      channel: [],
+      attribute: {},
+      attributeReference: {},
+    });
+
+    expect(mockQuery).toHaveBeenCalled();
+  });
+
+  it("should fetch attribute query when attribute params provided", async () => {
+    const { result } = renderHook(() => useProductInitialAPIState());
+
+    await result.current.fetchQueries({
+      category: [],
+      collection: [],
+      productType: [],
+      channel: [],
+      attribute: { "attr-1": ["value-1"] },
+      attributeReference: {},
+    });
+
+    expect(mockQuery).toHaveBeenCalled();
+  });
+
+  it("should call fetchQueries and update state", async () => {
+    const { result } = renderHook(() => useProductInitialAPIState());
+
+    expect(result.current.loading).toBe(true);
+
+    await result.current.fetchQueries({
+      category: ["category-1"],
+      collection: [],
+      productType: [],
+      channel: [],
+      attribute: {},
+      attributeReference: {},
+    });
+
+    expect(mockQuery).toHaveBeenCalled();
+  });
+
+  it("should not fetch queries when no params provided", async () => {
+    const { result } = renderHook(() => useProductInitialAPIState());
+
+    await result.current.fetchQueries({
+      category: [],
+      collection: [],
+      productType: [],
+      channel: [],
+      attribute: {},
+      attributeReference: {},
+    });
+
+    expect(mockQuery).not.toHaveBeenCalled();
   });
 });

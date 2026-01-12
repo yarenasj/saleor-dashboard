@@ -1,45 +1,89 @@
-import { getErrorMessage } from "@dashboard/components/AddressEdit/getErrorMessage";
+import { AccountErrorFragment, OrderErrorFragment } from "@dashboard/graphql";
 import getAccountErrorMessage from "@dashboard/utils/errors/account";
 import getOrderErrorMessage from "@dashboard/utils/errors/order";
+import { IntlShape } from "react-intl";
 
-jest.mock("@dashboard/utils/errors/account", () => ({
-  __esModule: true,
-  default: jest.fn(() => "account-error"),
-}));
+import { getErrorMessage } from "./getErrorMessage";
 
-jest.mock("@dashboard/utils/errors/order", () => ({
-  __esModule: true,
-  default: jest.fn(() => "order-error"),
-}));
+jest.mock("@dashboard/utils/errors/account");
+jest.mock("@dashboard/utils/errors/order");
 
 describe("getErrorMessage", () => {
-  const intl = {} as any;
+  const mockIntl = {} as IntlShape;
 
-  it("returns the error message when provided", () => {
-    const err = { __typename: "AccountError", message: "Direct message" } as any;
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
 
-    const result = getErrorMessage(err, intl);
+  it("should return error message if it exists", () => {
+    const error = {
+      __typename: "AccountError" as const,
+      message: "Custom error message",
+    } as any;
 
-    expect(result).toBe("Direct message");
+    const result = getErrorMessage(error, mockIntl);
+
+    expect(result).toBe("Custom error message");
     expect(getAccountErrorMessage).not.toHaveBeenCalled();
+  });
+
+  it("should call getAccountErrorMessage for AccountError without message", () => {
+    const error = {
+      __typename: "AccountError" as const,
+    } as AccountErrorFragment;
+
+    (getAccountErrorMessage as jest.Mock).mockReturnValue("Account error");
+
+    const result = getErrorMessage(error, mockIntl);
+
+    expect(getAccountErrorMessage).toHaveBeenCalledWith(error, mockIntl);
+    expect(result).toBe("Account error");
+  });
+
+  it("should call getOrderErrorMessage for OrderError", () => {
+    const error = {
+      __typename: "OrderError" as const,
+    } as OrderErrorFragment;
+
+    (getOrderErrorMessage as jest.Mock).mockReturnValue("Order error");
+
+    const result = getErrorMessage(error, mockIntl);
+
+    expect(getOrderErrorMessage).toHaveBeenCalledWith(error, mockIntl);
+    expect(result).toBe("Order error");
+  });
+
+  it("should return undefined for undefined error", () => {
+    (getAccountErrorMessage as jest.Mock).mockReturnValue(undefined);
+    (getOrderErrorMessage as jest.Mock).mockReturnValue(undefined);
+
+    const result = getErrorMessage(undefined, mockIntl);
+
+    expect(result).toBeUndefined();
+  });
+
+  it("should prioritize message over typename", () => {
+    const error = {
+      __typename: "OrderError" as const,
+      message: "Priority message",
+    } as any;
+
+    const result = getErrorMessage(error, mockIntl);
+
+    expect(result).toBe("Priority message");
     expect(getOrderErrorMessage).not.toHaveBeenCalled();
   });
 
-  it("delegates to account error helper for AccountError without message", () => {
-    const err = { __typename: "AccountError", message: undefined } as any;
+  it("should handle empty message string", () => {
+    const error = {
+      __typename: "AccountError" as const,
+      message: "",
+    } as any;
 
-    const result = getErrorMessage(err, intl);
+    (getAccountErrorMessage as jest.Mock).mockReturnValue(undefined);
 
-    expect(getAccountErrorMessage).toHaveBeenCalledWith(err, intl);
-    expect(result).toBe("account-error");
-  });
+    const result = getErrorMessage(error, mockIntl);
 
-  it("delegates to order error helper for non-account errors", () => {
-    const err = { __typename: "OrderError", message: undefined } as any;
-
-    const result = getErrorMessage(err, intl);
-
-    expect(getOrderErrorMessage).toHaveBeenCalledWith(err, intl);
-    expect(result).toBe("order-error");
+    expect(result).toBeUndefined();
   });
 });

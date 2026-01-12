@@ -1,30 +1,69 @@
-import { renderHook, act } from "@testing-library/react-hooks";
-import { useLastLoginMethod } from "@dashboard/auth/hooks/useLastLoginMethod";
 import useLocalStorage from "@dashboard/hooks/useLocalStorage";
+import { renderHook } from "@testing-library/react-hooks";
+
+import { useLastLoginMethod } from "./useLastLoginMethod";
 
 jest.mock("@dashboard/hooks/useLocalStorage");
 
-const mockedUseLocalStorage = useLocalStorage as jest.MockedFunction<typeof useLocalStorage>;
-
 describe("useLastLoginMethod", () => {
-  it("exposes lastLoginMethod, setter and external method flag", () => {
-    const setValue = jest.fn();
-    mockedUseLocalStorage.mockReturnValue(["password", setValue] as any);
+  const mockSetLastLoginMethod = jest.fn();
 
-    const { result, rerender } = renderHook(() => useLastLoginMethod());
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("should return null as default lastLoginMethod", () => {
+    (useLocalStorage as jest.Mock).mockReturnValue([null, mockSetLastLoginMethod]);
+
+    const { result } = renderHook(() => useLastLoginMethod());
+
+    expect(result.current.lastLoginMethod).toBeNull();
+    expect(result.current.hasUserLoggedViaExternalMethod).toBe(false);
+  });
+
+  it("should return password as lastLoginMethod", () => {
+    (useLocalStorage as jest.Mock).mockReturnValue(["password", mockSetLastLoginMethod]);
+
+    const { result } = renderHook(() => useLastLoginMethod());
 
     expect(result.current.lastLoginMethod).toBe("password");
     expect(result.current.hasUserLoggedViaExternalMethod).toBe(false);
+  });
 
-    act(() => {
-      result.current.setLastLoginMethod("external-provider" as any);
-    });
+  it("should return external method as lastLoginMethod", () => {
+    (useLocalStorage as jest.Mock).mockReturnValue(["oauth", mockSetLastLoginMethod]);
 
-    expect(setValue).toHaveBeenCalledWith("external-provider");
+    const { result } = renderHook(() => useLastLoginMethod());
 
-    mockedUseLocalStorage.mockReturnValue(["external-provider", setValue] as any);
-    rerender();
-
+    expect(result.current.lastLoginMethod).toBe("oauth");
     expect(result.current.hasUserLoggedViaExternalMethod).toBe(true);
+  });
+
+  it("should return setLastLoginMethod function", () => {
+    (useLocalStorage as jest.Mock).mockReturnValue(["password", mockSetLastLoginMethod]);
+
+    const { result } = renderHook(() => useLastLoginMethod());
+
+    expect(result.current.setLastLoginMethod).toBe(mockSetLastLoginMethod);
+  });
+
+  it("should identify external login methods correctly", () => {
+    const externalMethods = ["google", "facebook", "github", "saml"];
+
+    externalMethods.forEach(method => {
+      (useLocalStorage as jest.Mock).mockReturnValue([method, mockSetLastLoginMethod]);
+
+      const { result } = renderHook(() => useLastLoginMethod());
+
+      expect(result.current.hasUserLoggedViaExternalMethod).toBe(true);
+    });
+  });
+
+  it("should use correct localStorage key", () => {
+    (useLocalStorage as jest.Mock).mockReturnValue([null, mockSetLastLoginMethod]);
+
+    renderHook(() => useLastLoginMethod());
+
+    expect(useLocalStorage).toHaveBeenCalledWith("lastLoginMethod", null);
   });
 });

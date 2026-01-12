@@ -1,60 +1,129 @@
 import { InitialProductTypesStateResponse } from "./InitialProductTypesState";
 
-const makeOption = (slug: string) => ({
-  label: slug.toUpperCase(),
-  value: slug,
-  slug,
-});
-
 describe("InitialProductTypesStateResponse", () => {
-  it("empty() returns instance with all collections empty", () => {
-    const empty = InitialProductTypesStateResponse.empty();
+  describe("empty", () => {
+    it("should create empty state", () => {
+      const state = InitialProductTypesStateResponse.empty();
 
-    expect(empty.typeOfProduct).toEqual([]);
-    expect(empty.configurable).toEqual([]);
+      expect(state.typeOfProduct).toEqual([]);
+      expect(state.configurable).toEqual([]);
+    });
   });
 
-  it("returns token value as array when token is not loadable", () => {
-    const state = new InitialProductTypesStateResponse([makeOption("simple")]);
+  describe("filterByUrlToken", () => {
+    it("should return token value when not loadable", () => {
+      const state = new InitialProductTypesStateResponse();
+      const token = { name: "typeOfProduct", value: "test-value", isLoadable: () => false } as any;
 
-    const token = {
-      name: "typeOfProduct",
-      value: "raw-value",
-      isLoadable: () => false,
-    } as any;
+      const result = state.filterByUrlToken(token);
 
-    const result = state.filterByUrlToken(token);
+      expect(result).toEqual(["test-value"]);
+    });
 
-    expect(result).toEqual(["raw-value"]);
-  });
+    it("should filter typeOfProduct by slug", () => {
+      const state = new InitialProductTypesStateResponse(
+        [
+          { label: "Type 1", value: "1", slug: "type-1" },
+          { label: "Type 2", value: "2", slug: "type-2" },
+        ],
+        [],
+      );
+      const token = {
+        name: "typeOfProduct",
+        value: ["type-1"],
+        isLoadable: () => true,
+      } as any;
 
-  it("filters entry by slug when token is loadable", () => {
-    const types = [makeOption("simple"), makeOption("configurable")];
-    const state = new InitialProductTypesStateResponse(types);
+      const result = state.filterByUrlToken(token);
 
-    const token = {
-      name: "typeOfProduct",
-      value: ["configurable"],
-      isLoadable: () => true,
-    } as any;
+      expect(result).toHaveLength(1);
+      expect((result[0] as any).slug).toBe("type-1");
+    });
 
-    const result = state.filterByUrlToken(token) as any[];
+    it("should filter configurable by slug", () => {
+      const state = new InitialProductTypesStateResponse(
+        [],
+        [
+          { label: "Configurable", value: "true", slug: "configurable" },
+          { label: "Simple", value: "false", slug: "simple" },
+        ],
+      );
+      const token = {
+        name: "configurable",
+        value: ["configurable"],
+        isLoadable: () => true,
+      } as any;
 
-    expect(result).toHaveLength(1);
-    expect(result[0]).toEqual(makeOption("configurable"));
-  });
+      const result = state.filterByUrlToken(token);
 
-  it("returns empty array for unknown token name", () => {
-    const state = new InitialProductTypesStateResponse([makeOption("simple")]);
+      expect(result).toHaveLength(1);
+      expect((result[0] as any).slug).toBe("configurable");
+    });
 
-    const token = {
-      name: "unknown",
-      value: ["simple"],
-      isLoadable: () => true,
-    } as any;
+    it("should return empty array for unknown field", () => {
+      const state = new InitialProductTypesStateResponse();
+      const token = {
+        name: "unknown",
+        value: ["test"],
+        isLoadable: () => true,
+      } as any;
 
-    const result = state.filterByUrlToken(token) as any[];
+      const result = state.filterByUrlToken(token);
 
-    expect(result).toEqual([]);
+      expect(result).toEqual([]);
+    });
+
+    it("should handle empty arrays", () => {
+      const state = new InitialProductTypesStateResponse([], []);
+      const token = {
+        name: "typeOfProduct",
+        value: ["type-1"],
+        isLoadable: () => true,
+      } as any;
+
+      const result = state.filterByUrlToken(token);
+
+      expect(result).toEqual([]);
+    });
+
+    it("should handle items without slug", () => {
+      const state = new InitialProductTypesStateResponse(
+        [
+          { label: "Type 1", value: "1", slug: null as any },
+          { label: "Type 2", value: "2", slug: "type-2" },
+        ],
+        [],
+      );
+      const token = {
+        name: "typeOfProduct",
+        value: ["type-1", "type-2"],
+        isLoadable: () => true,
+      } as any;
+
+      const result = state.filterByUrlToken(token);
+
+      expect(result).toHaveLength(1);
+      expect((result[0] as any).slug).toBe("type-2");
+    });
+
+    it("should filter multiple values", () => {
+      const state = new InitialProductTypesStateResponse(
+        [
+          { label: "Type 1", value: "1", slug: "type-1" },
+          { label: "Type 2", value: "2", slug: "type-2" },
+          { label: "Type 3", value: "3", slug: "type-3" },
+        ],
+        [],
+      );
+      const token = {
+        name: "typeOfProduct",
+        value: ["type-1", "type-3"],
+        isLoadable: () => true,
+      } as any;
+
+      const result = state.filterByUrlToken(token);
+
+      expect(result).toHaveLength(2);
+    });
   });
 });
