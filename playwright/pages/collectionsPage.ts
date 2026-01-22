@@ -1,86 +1,81 @@
 import { URL_LIST } from "@data/url";
-import type { Page, Locator } from "@playwright/test";
 import { BasePage } from "@pages/basePage";
-import { DeleteDialog } from "./dialogs/deleteDialog";
+import type { Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 export class CollectionsPage extends BasePage {
   readonly page: Page;
-  readonly collectionsRows: Locator;
-  readonly createButton: Locator;
-  readonly nameInput: Locator;
-  readonly saveButton: Locator;
-  readonly confirmDeleteButton: Locator;
-  readonly datagridLoader: Locator;
-  readonly detailDeleteButton: Locator;
-  readonly bulkDeleteButton: Locator;
-  readonly deleteCollectionDialog: DeleteDialog;
 
-  constructor(page: Page) {
+  constructor(
+    page: Page,
+    readonly createCollectionButton = page.getByTestId("create-collection"),
+    readonly collectionNameInput = page.getByTestId("collection-name-input"),
+    readonly saveButton = page.getByTestId("button-bar-confirm"),
+    readonly addProductButton = page.getByTestId("add-product"),
+    readonly uploadImageButton = page.getByTestId("upload-image-button"),
+  ) {
     super(page);
     this.page = page;
-    this.createButton = page.getByTestId("create-collection");
-    this.collectionsRows = page.getByRole("row", { name: /collection/i }).or(page.getByTestId("collection-row")); // fallback
-    this.nameInput = page.getByTestId("collection-name-input");
-    this.saveButton = page.getByTestId("button-bar-confirm");
-    this.confirmDeleteButton = page.getByRole("button", { name: /Borrar/i });
-    this.datagridLoader = page.locator('[data-testid="data-grid-loader"]');
-    this.detailDeleteButton = this.page.getByTestId("button-bar-delete");
-    this.bulkDeleteButton = page.getByTestId("bulk-delete-button");
-    this.deleteCollectionDialog = new DeleteDialog(page);
   }
 
-  async gotoListView() {
+  async gotoCollectionsListView() {
     await this.page.goto(URL_LIST.collections);
-    await this.waitForDatagridLoaderToDisappear();
   }
 
-  async gotoCreateView() {
-    await this.gotoListView();
-    await this.createButton.click();
+  async clickCreateNewCollectionButton() {
+    await this.createCollectionButton.click();
   }
 
-  async gotoCollectionDetail(id: string) {
-    await this.page.goto(`${URL_LIST.collections}${id}`);
-    await this.waitForDatagridLoaderToDisappear();
+  async clickAddProductButton() {
+    await this.addProductButton.click();
   }
 
-  async fillCollectionForm(params: { name: string; description?: string }) {
-    await this.nameInput.fill(params.name);
-    // Rellenar el rich-text si quieres (aquí podemos agregar si es necesario)
-    // await this.page.getByLabel("Description").locator(".ProseMirror").fill(params.description ?? "");
+  async clickUploadImageButton() {
+    await this.uploadImageButton.click();
   }
 
-  async save() {
+  async typeCollectionName(name: string) {
+    await this.collectionNameInput.fill(name);
+  }
+
+  async clickSaveButton() {
     await this.saveButton.click();
   }
 
-  async assertCollectionInList(name: string) {
-    await this.assertRowExistsByText(name);
-  }
+  async selectCollectionsByNames(names: string[]) {
+    await this.waitForGrid();
 
-  /**
-   * Assert that a collection is NOT present in the main datagrid by name.
-   */
-  async assertCollectionNotInList(name: string) {
-    const indexes = await this.findRowIndexBasedOnText([name]);
-    if (indexes.length > 0) {
-      throw new Error(`Row with name "${name}" still present in grid table!`);
+    const rows = this.gridCanvas.locator("table tbody tr");
+    const rowCount = await rows.count();
+
+    const indexesToSelect: number[] = [];
+
+    for (let i = 0; i < rowCount; i++) {
+      const text = await rows.nth(i).innerText();
+
+      if (names.some(name => text.includes(name))) {
+        indexesToSelect.push(i);
+      }
+    }
+
+    for (const rowIndex of indexesToSelect) {
+      await this.clickGridCell(0, rowIndex);
     }
   }
 
-  async editCollectionName(newName: string) {
-    await this.nameInput.fill(newName);
-    await this.save();
-    await this.expectSuccessBanner();
+  async expectCollectionVisibleInList(name: string) {
+    await this.expectGridToBeAttached();
+
+    const rowsText = await this.page.locator("table tr").allTextContents();
+
+    expect(rowsText.some(text => text.includes(name))).toBeTruthy();
   }
 
-  async deleteCollectionFromDetailsPage() {
-    await this.detailDeleteButton.click();
-    await this.confirmDeleteButton.click();
-    await this.expectSuccessBanner();
-  }
+  async expectCollectionNotVisibleInList(name: string) {
+    await this.expectGridToBeAttached();
 
-  async clickBulkDeleteButton() {
-    await this.bulkDeleteButton.click();
+    const rowsText = await this.page.locator("table tr").allTextContents();
+
+    expect(rowsText.some(text => text.includes(name))).toBeFalsy();
   }
 }

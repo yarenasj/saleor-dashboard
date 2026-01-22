@@ -1,138 +1,87 @@
 import { URL_LIST } from "@data/url";
-import type { Page, Locator } from "@playwright/test";
+import { DeleteDialog } from "@dialogs/deleteDialog";
 import { BasePage } from "@pages/basePage";
+import type { Page } from "@playwright/test";
 
 export class ChannelsPage extends BasePage {
   readonly page: Page;
-  readonly addChannelButton: Locator;
-  readonly channelRows: Locator;
-  readonly deleteChannelButton: Locator;
-  readonly deleteDialogConfirmButton: Locator;
-  readonly nameInput: Locator;
-  readonly slugInput: Locator;
-  readonly currencyCombobox: Locator;
-  readonly countryCombobox: Locator;
-  readonly allowUnpaidCheckbox: Locator;
-  readonly autoCompleteCheckoutsCheckbox: Locator;
-  readonly markAsPaidCheckbox: Locator;
-  readonly transactionStrategyCheckbox: Locator;
-  readonly deleteExpiredOrderInput: Locator;
-  readonly saveButton: Locator;
-  readonly statusToggle: Locator;
+  readonly deleteDialog: DeleteDialog;
 
-  constructor(page: Page) {
+  constructor(
+    page: Page,
+    readonly addChannelButton = page.getByTestId("add-channel"),
+    readonly channelNameInput = page.getByTestId("channel-name-input"),
+    readonly channelSlugInput = page.getByTestId("slug-name-input"),
+    readonly currencySelect = page.getByTestId("channel-currency-select-input"),
+    readonly countrySelect = page.getByTestId("country-select-input"),
+    readonly saveButton = page.getByTestId("button-bar-confirm"),
+  ) {
     super(page);
     this.page = page;
-    this.addChannelButton = page.getByTestId("add-channel");
-    this.channelRows = page.getByTestId("channel-row");
-    this.deleteChannelButton = page.getByTestId("delete-channel");
-    this.deleteDialogConfirmButton = page.getByTestId("submit");
-    this.nameInput = page.getByTestId("channel-name-input");
-    this.slugInput = page.getByTestId("slug-name-input");
-    this.currencyCombobox = page.getByTestId("channel-currency-select-input");
-    this.countryCombobox = page.getByTestId("country-select-input");
-    this.allowUnpaidCheckbox = page.getByTestId("allow-unpaid-orders-checkbox");
-    this.autoCompleteCheckoutsCheckbox = page.getByTestId("automatically-complete-checkouts-checkbox");
-    this.markAsPaidCheckbox = page.getByTestId("order-settings-mark-as-paid");
-    this.transactionStrategyCheckbox = page.getByTestId("default-transaction-strategy-checkbox");
-    this.deleteExpiredOrderInput = page.getByTestId("delete-expired-order-input");
-    this.saveButton = page.getByTestId("button-bar-confirm");
-    this.statusToggle = page.getByRole("button", { name: /Activar|Desactivar/i });
+    this.deleteDialog = new DeleteDialog(page);
   }
 
-  async gotoListView() {
+  async gotoChannelsListView() {
     await this.page.goto(URL_LIST.channels);
-    await this.waitForDatagridLoaderToDisappear();
   }
 
-  async gotoCreateView() {
-    await this.gotoListView();
+  async clickCreateNewChannelButton() {
     await this.addChannelButton.click();
   }
 
-  async gotoChannelDetail(id: string) {
-    await this.page.goto(`${URL_LIST.channels}${id}`);
-    await this.waitForDatagridLoaderToDisappear();
+  async typeChannelName(name: string) {
+    await this.channelNameInput.fill(name);
   }
 
-  async fillChannelForm(params: {
-    name: string;
-    slug: string;
-    currency?: string;
-    country?: string;
-    allowUnpaid?: boolean;
-    autoCompleteCheckouts?: boolean;
-    markAsPaid?: boolean;
-    transactionStrategy?: boolean;
-    deleteExpiredOrder?: string | number;
-  }) {
-    await this.nameInput.fill(params.name);
-    await this.slugInput.fill(params.slug);
-
-    if (params.currency) {
-      await this.currencyCombobox.click();
-      await this.page.getByRole("option", { name: params.currency }).click();
-    }
-    if (params.country) {
-      await this.countryCombobox.click();
-      await this.page.getByRole("option", { name: params.country }).click();
-    }
-    if (params.allowUnpaid !== undefined) {
-      if ((await this.allowUnpaidCheckbox.isChecked()) !== params.allowUnpaid) {
-        await this.allowUnpaidCheckbox.click();
-      }
-    }
-    if (params.autoCompleteCheckouts !== undefined) {
-      if ((await this.autoCompleteCheckoutsCheckbox.isChecked()) !== params.autoCompleteCheckouts) {
-        await this.autoCompleteCheckoutsCheckbox.click();
-      }
-    }
-    if (params.markAsPaid !== undefined) {
-      if ((await this.markAsPaidCheckbox.isChecked()) !== params.markAsPaid) {
-        await this.markAsPaidCheckbox.click();
-      }
-    }
-    if (params.transactionStrategy !== undefined) {
-      if ((await this.transactionStrategyCheckbox.isChecked()) !== params.transactionStrategy) {
-        await this.transactionStrategyCheckbox.click();
-      }
-    }
-    if (params.deleteExpiredOrder !== undefined) {
-      await this.deleteExpiredOrderInput.fill(String(params.deleteExpiredOrder));
-    }
+  async typeChannelSlug(slug: string) {
+    await this.channelSlugInput.fill(slug);
   }
 
-  async save() {
+  async selectCurrency(code: string) {
+    await this.currencySelect.click();
+
+    await this.page.getByRole("option", { name: new RegExp(code, "i") }).first().click();
+  }
+
+  async selectDefaultCountry(countryName: string) {
+    await this.countrySelect.click();
+
+    await this.page.getByRole("option", { name: new RegExp(countryName, "i") }).first().click();
+  }
+
+  async clickSaveButton() {
     await this.saveButton.click();
   }
 
-  async expectSuccessBanner() {
-    await super.expectSuccessBanner();
-  }
+  async openDeleteDialogForChannel(channelName: string) {
+    const row = this.page.getByTestId("channel-row").filter({ hasText: channelName }).first();
 
-  async assertChannelInList(name: string) {
-    await this.channelRows.getByText(name).waitFor({ state: "visible", timeout: 5000 });
-  }
-
-  async clickChannelRowByName(name: string) {
-    await this.channelRows.filter({ hasText: name }).first().click();
-    await this.page.waitForLoadState("domcontentloaded");
-  }
-
-  async editChannelSlug(slug: string) {
-    await this.slugInput.fill(slug);
-    await this.saveButton.click();
-    await this.expectSuccessBanner();
-  }
-
-  async deleteChannelByName(name: string) {
-    const row = this.channelRows.filter({ hasText: name }).first();
     await row.getByTestId("delete-channel").click();
-    await this.deleteDialogConfirmButton.click();
-    await this.expectSuccessBanner();
+  }
+
+  async openChannelDetailsFromList(channelName: string) {
+    const row = this.page.getByTestId("channel-row").filter({ hasText: channelName }).first();
+
+    await row.click();
   }
 
   async toggleChannelStatus() {
-    await this.statusToggle.click();
+    await this.page.getByTestId("channel-status-toggle").click();
+  }
+
+  async expectChannelStatusLabel(expected: "Active" | "Inactive") {
+    await this.page.getByText(expected, { exact: true }).waitFor({ state: "visible" });
+  }
+
+  async expectChannelVisibleInList(channelName: string) {
+    const row = this.page.getByTestId("channel-row").filter({ hasText: channelName });
+
+    await row.first().waitFor({ state: "visible" });
+  }
+
+  async expectChannelNotVisibleInList(channelName: string) {
+    const row = this.page.getByTestId("channel-row").filter({ hasText: channelName });
+
+    await row.first().waitFor({ state: "detached" });
   }
 }

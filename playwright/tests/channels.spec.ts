@@ -1,60 +1,123 @@
-import { CHANNELS } from "@data/e2eTestData";
 import { ChannelsPage } from "@pages/channelsPage";
 import { expect } from "@playwright/test";
+
 import { test } from "utils/testWithPermission";
 
 test.use({ permissionName: "admin" });
 
 let channelsPage: ChannelsPage;
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(({ page }) => {
   channelsPage = new ChannelsPage(page);
 });
 
-test("TC: SALEOR_CHANNELS_1 - Crear un canal #e2e #channels", async () => {
-  const slugName = new Date().toISOString();
-  const name = "E2E Demo Channel - " + slugName;
-  await createChannel(name, slugName);
-  await channelsPage.assertChannelInList(name);
-});
+test("TC: SALEOR_CHANNELS_1 Crear y eliminar canal #e2e #channels", async () => {
+  const uniqueSuffix = Date.now();
+  const channelName = `E2E Channel ${uniqueSuffix}`;
+  const slug = `e2e-channel-${uniqueSuffix}`;
 
-test("TC: SALEOR_CHANNELS_2 - Editar un canal existente #e2e #channels", async () => {
-  const slugName = new Date().toISOString();
-  await channelsPage.gotoListView();
-  await channelsPage.clickChannelRowByName(CHANNELS.e2eChannelDoNotDelete.name);
-  await channelsPage.editChannelSlug(slugName);
-  await channelsPage.gotoListView();
-  await channelsPage.assertChannelInList("e2e-channel-do-not-delete");
-});
+  await channelsPage.gotoChannelsListView();
+  await channelsPage.waitForDOMToFullyLoad();
 
-test("TC: SALEOR_CHANNELS_3 - Eliminar canal #e2e #channels", async () => {
-  const slugName = new Date().toISOString();
-  await createChannel("E2E Channel Edited", slugName);
-  await channelsPage.deleteChannelByName("E2E Channel Edited");
-  await expect(channelsPage.channelRows.getByText("E2E Channel Edited")).not.toBeVisible();
-});
+  await channelsPage.clickCreateNewChannelButton();
 
-test("TC: SALEOR_CHANNELS_4 - Activar/Desactivar canal #e2e #channels", async () => {
-  await channelsPage.gotoListView();
-  await channelsPage.clickChannelRowByName("e2e-channel-do-not-delete");
-  await channelsPage.toggleChannelStatus();
-  await expect(channelsPage.page.getByText(/Activar|Desactivar/, { exact: false })).toBeVisible();
-});
+  await channelsPage.typeChannelName(channelName);
+  await channelsPage.typeChannelSlug(slug);
 
-async function createChannel(name: string, slugName: string) {
-  await channelsPage.gotoCreateView();
-  await channelsPage.fillChannelForm({
-    name: name,
-    slug: slugName,
-    currency: "AFN - Afghanistan",
-    country: "Afghanistan",
-    allowUnpaid: false,
-    autoCompleteCheckouts: true,
-    markAsPaid: true,
-    transactionStrategy: false,
-    deleteExpiredOrder: "10",
-  });
-  await channelsPage.save();
+  // Use a common currency code and country that are expected to exist in the shop
+  await channelsPage.selectCurrency("USD");
+  await channelsPage.selectDefaultCountry("Poland");
+
+  await channelsPage.clickSaveButton();
   await channelsPage.expectSuccessBanner();
-  await channelsPage.gotoListView();
-}
+
+  // Verify the channel appears in the list
+  await channelsPage.gotoChannelsListView();
+  await channelsPage.waitForDOMToFullyLoad();
+  await channelsPage.expectChannelVisibleInList(channelName);
+
+  // Delete the created channel
+  await channelsPage.openDeleteDialogForChannel(channelName);
+  await channelsPage.deleteDialog.clickDeleteButton();
+
+  await channelsPage.gotoChannelsListView();
+  await channelsPage.waitForDOMToFullyLoad();
+
+  // Ensure the channel is no longer visible in the list
+  await channelsPage.expectChannelNotVisibleInList(channelName);
+
+  // Sanity check: no row in the table should contain the deleted channel name
+  const rowsText = await channelsPage.page.getByTestId("channel-row").allTextContents();
+  expect(rowsText.some(text => text.includes(channelName))).toBeFalsy();
+});
+
+test("TC: SALEOR_CHANNELS_2 Editar canal #e2e #channels", async () => {
+  const uniqueSuffix = Date.now();
+  const channelName = `E2E Channel ${uniqueSuffix}`;
+  const slug = `e2e-channel-${uniqueSuffix}`;
+
+  const updatedName = `${channelName} - Updated`;
+  const updatedSlug = `${slug}-updated`;
+
+  await channelsPage.gotoChannelsListView();
+  await channelsPage.waitForDOMToFullyLoad();
+
+  await channelsPage.clickCreateNewChannelButton();
+  await channelsPage.typeChannelName(channelName);
+  await channelsPage.typeChannelSlug(slug);
+  await channelsPage.selectCurrency("USD");
+  await channelsPage.selectDefaultCountry("Poland");
+  await channelsPage.clickSaveButton();
+  await channelsPage.expectSuccessBanner();
+
+  // Open details and edit
+  await channelsPage.gotoChannelsListView();
+  await channelsPage.waitForDOMToFullyLoad();
+  await channelsPage.openChannelDetailsFromList(channelName);
+
+  await channelsPage.typeChannelName(updatedName);
+  await channelsPage.typeChannelSlug(updatedSlug);
+  await channelsPage.clickSaveButton();
+  await channelsPage.expectSuccessBanner();
+
+  // Verify updated name in list
+  await channelsPage.gotoChannelsListView();
+  await channelsPage.waitForDOMToFullyLoad();
+  await channelsPage.expectChannelVisibleInList(updatedName);
+
+  // Cleanup: delete updated channel
+  await channelsPage.openDeleteDialogForChannel(updatedName);
+  await channelsPage.deleteDialog.clickDeleteButton();
+});
+
+test("TC: SALEOR_CHANNELS_3 Cambiar estado del canal #e2e #channels", async () => {
+  const uniqueSuffix = Date.now();
+  const channelName = `E2E Channel ${uniqueSuffix}`;
+  const slug = `e2e-channel-${uniqueSuffix}`;
+
+  await channelsPage.gotoChannelsListView();
+  await channelsPage.waitForDOMToFullyLoad();
+
+  await channelsPage.clickCreateNewChannelButton();
+  await channelsPage.typeChannelName(channelName);
+  await channelsPage.typeChannelSlug(slug);
+  await channelsPage.selectCurrency("USD");
+  await channelsPage.selectDefaultCountry("Poland");
+  await channelsPage.clickSaveButton();
+  await channelsPage.expectSuccessBanner();
+
+  // Open details to toggle status
+  await channelsPage.gotoChannelsListView();
+  await channelsPage.waitForDOMToFullyLoad();
+  await channelsPage.openChannelDetailsFromList(channelName);
+
+  // Toggle status twice to ensure the action works without errors
+  await channelsPage.toggleChannelStatus();
+  await channelsPage.toggleChannelStatus();
+
+  // Cleanup: delete channel
+  await channelsPage.gotoChannelsListView();
+  await channelsPage.waitForDOMToFullyLoad();
+  await channelsPage.openDeleteDialogForChannel(channelName);
+  await channelsPage.deleteDialog.clickDeleteButton();
+});

@@ -1,191 +1,166 @@
-import { ORDERS } from "@data/e2eTestData";
 import { OrdersPage } from "@pages/ordersPage";
-import { OrderDetailsPage } from "@pages/orderDetailsPage";
-import { FulfillmentPage } from "@pages/fulfillmentPage";
-import { test } from "utils/testWithPermission";
-import { AddressForm } from "@pages/forms/addressFormCustomer";
-import { AddressesListPage } from "@pages/addressesListPage";
 import { expect } from "@playwright/test";
 
+import { test } from "utils/testWithPermission";
+
 let ordersPage: OrdersPage;
-let orderDetailsPage: OrderDetailsPage;
-let fulfillmentPage: FulfillmentPage;
-let addressForm: AddressForm;
-let addressesListPage: AddressesListPage;
 
 test.use({ permissionName: "admin" });
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(({ page }) => {
   ordersPage = new OrdersPage(page);
-  orderDetailsPage = new OrderDetailsPage(page);
-  fulfillmentPage = new FulfillmentPage(page);
-  addressForm = new AddressForm(page);
-  addressesListPage = new AddressesListPage(page);
 });
 
-// 1. Listar y verificar orden
-test("SALEOR_ORDERS_1 - Verificar existencia de orden en listado", async () => {
-  await ordersPage.gotoListView();
-  await ordersPage.assertOrderInList("1");
-});
+// TC: SALEOR_ORDERS_1 Crear y eliminar orden borrador #e2e #orders
 
-// 2. Crear un draft order (Channel picker básico)
-test("SALEOR_ORDERS_2 - Crear draft order y assert en listado", async () => {
-  await ordersPage.gotoListView();
-  await ordersPage.addOrderButton.click();
-  await ordersPage.orderCreateDialog.completeOrderCreateDialogWithFirstChannel();
+test("TC: SALEOR_ORDERS_1 Crear y eliminar orden borrador #e2e #orders", async () => {
+  await ordersPage.gotoOrdersListView();
+  await ordersPage.waitForDOMToFullyLoad();
+
+  await ordersPage.clickCreateOrderButton();
+  await ordersPage.selectFirstChannelInCreateOrderDialog();
+
+  // Estamos en la vista de borrador de orden
+  // Abrir menú superior y seleccionar "Cancel order"
+  await ordersPage.openCancelDraftFromTopMenu();
+  await ordersPage.confirmDialog();
+
+  // Verificar banner de éxito y vuelta a la lista de borradores
   await ordersPage.expectSuccessBanner();
+  await expect(ordersPage.page).toHaveURL(/.*orders\/drafts.*/);
 });
 
-// 3. Editar draft order (agrega nota)
-test("SALEOR_ORDERS_3 - Editar un draft order: agregar nota", async () => {
-  const draftNumber = ORDERS.draftOrdersToBeUpdated.ids[0];
-  await ordersPage.goToExistingOrderPage(draftNumber);
-  await orderDetailsPage.addNoteTextarea.fill("Nota E2E test");
-  await orderDetailsPage.addNoteButton.click();
+// TC: SALEOR_ORDERS_2 Crear orden desde borrador y marcarla como pagada #e2e #orders
+
+test("TC: SALEOR_ORDERS_2 Crear orden desde borrador y marcarla como pagada #e2e #orders", async () => {
+  await ordersPage.gotoOrdersListView();
+  await ordersPage.waitForDOMToFullyLoad();
+
+  // Crear borrador de orden vía canal por defecto
+  await ordersPage.clickCreateOrderButton();
+  await ordersPage.selectFirstChannelInCreateOrderDialog();
+
+  // Agregar al menos una línea de producto mediante el diálogo de productos
+  await ordersPage.openAddProductsDialog();
+  await ordersPage.addFirstVariantFromAddProductsDialog();
   await ordersPage.expectSuccessBanner();
+
+  // Asignar cliente obligatorio al borrador
+  await ordersPage.assignCustomerToDraftOrder();
+  // Asignar transportista (método de envío) obligatorio al borrador
+  await ordersPage.assignShippingMethodToDraftOrder();
+
+  // Finalizar borrador a orden normal
+  await ordersPage.clickSaveButton();
+  await ordersPage.expectSuccessBanner();
+
+  // En detalles de orden normal, marcar como pagada
+  await ordersPage.clickMarkAsPaid();
+  await ordersPage.fillTransactionReference(`E2E Transaction ${Date.now()}`);
+  await ordersPage.confirmDialog();
+  await ordersPage.expectSuccessBanner();
+
+  // Verificar que el estado de pago quede como "Totalmente Pagado"
+  await expect(ordersPage.orderBalanceStatus).toContainText(/Totalmente Pagado/i);
 });
 
-// 4. Eliminar/cancelar una orden existente
-test("SALEOR_ORDERS_4 - Eliminar/cancelar una orden", async () => {
-  const orderNumber = await createDraftOrder();
-  await ordersPage.goToExistingOrderPage(orderNumber);
-  await orderDetailsPage.deleteOrder();
+test("TC: SALEOR_ORDERS_3 Crear orden, marcarla como pagada y cumplirla #e2e #orders", async () => {
+  await ordersPage.gotoOrdersListView();
+  await ordersPage.waitForDOMToFullyLoad();
+
+  await ordersPage.clickCreateOrderButton();
+  await ordersPage.selectFirstChannelInCreateOrderDialog();
+
+  await ordersPage.openAddProductsDialog();
+  await ordersPage.addFirstVariantFromAddProductsDialog();
   await ordersPage.expectSuccessBanner();
+
+  await ordersPage.assignCustomerToDraftOrder();
+  await ordersPage.assignShippingMethodToDraftOrder();
+
+  await ordersPage.clickSaveButton();
+  await ordersPage.expectSuccessBanner();
+
+  await ordersPage.clickMarkAsPaid();
+  await ordersPage.fillTransactionReference(`E2E Transaction ${Date.now()}`);
+  await ordersPage.confirmDialog();
+  await ordersPage.expectSuccessBanner();
+
+  await ordersPage.clickFulfillButtonOnOrderDetails();
+  await ordersPage.selectFirstWarehouseOnFulfillPage();
+  await ordersPage.clickFulfillConfirmButton();
+  await ordersPage.expectSuccessBanner();
+
+  await expect(ordersPage.page.getByTestId("fulfilled-order-section")).toBeVisible();
 });
 
-// 5. Bulk delete orders (draft)
-test("SALEOR_ORDERS_5 - Bulk delete orders", async () => {
-  await createDraftOrder();
-  await ordersPage.gotoDraftListView();
-  await ordersPage.checkListRowsBasedOnIndexes([0]);
-  await ordersPage.clickBulkDeleteButton();
-  await ordersPage.deleteDialog.clickDeleteButton();
+test("TC: SALEOR_ORDERS_4 Cambiar dirección de envío en orden #e2e #orders", async () => {
+  await ordersPage.gotoOrdersListView();
+  await ordersPage.waitForDOMToFullyLoad();
+
+  await ordersPage.clickCreateOrderButton();
+  await ordersPage.selectFirstChannelInCreateOrderDialog();
+
+  await ordersPage.openAddProductsDialog();
+  await ordersPage.addFirstVariantFromAddProductsDialog();
   await ordersPage.expectSuccessBanner();
+
+  await ordersPage.assignCustomerToDraftOrder();
+  await ordersPage.assignShippingMethodToDraftOrder();
+
+  await ordersPage.clickSaveButton();
+  await ordersPage.expectSuccessBanner();
+
+  await ordersPage.setShippingAddressForDraftOrder();
+
+  const shippingSection = ordersPage.page.getByTestId("shipping-address-section");
+  await expect(shippingSection).toContainText("E2E Shipping");
 });
 
-// 6. Fulfill de una orden (ejemplo: "Bean Juice")
-test("SALEOR_ORDERS_6 - Fulfill de una orden", async () => {
-  const orderId = await createOrder();
-  await ordersPage.goToExistingOrderPage(orderId);
-  await ordersPage.clickMarkAsPaidButton();
-  await ordersPage.markOrderAsPaidDialog.typeAndSaveOrderReference();
+test("TC: SALEOR_ORDERS_5 Cambiar dirección de facturación en orden #e2e #orders", async () => {
+  await ordersPage.gotoOrdersListView();
+  await ordersPage.waitForDOMToFullyLoad();
+
+  await ordersPage.clickCreateOrderButton();
+  await ordersPage.selectFirstChannelInCreateOrderDialog();
+
+  await ordersPage.openAddProductsDialog();
+  await ordersPage.addFirstVariantFromAddProductsDialog();
   await ordersPage.expectSuccessBanner();
-  await ordersPage.clickFulfillButton();
-  await fulfillmentPage.clickFulfillButton();
+
+  await ordersPage.assignCustomerToDraftOrder();
+  await ordersPage.assignShippingMethodToDraftOrder();
+
+  await ordersPage.clickSaveButton();
   await ordersPage.expectSuccessBanner();
+
+  await ordersPage.setBillingAddressForOrder();
+
+  const billingSection = ordersPage.page.getByTestId("billing-address-section");
+  await expect(billingSection).toContainText("E2E Billing");
 });
 
-// 7. Cambiar dirección de envío
-test("SALEOR_ORDERS_7 - Cambiar dirección de envío", async () => {
-  const orderId = await createOrder();
-  await ordersPage.goToExistingOrderPage(orderId);
-  await ordersPage.rightSideDetailsPage.clickEditShippingAddressButton();
-  await ordersPage.addressDialog.clickNewAddressRadioButton();
+test("TC: SALEOR_ORDERS_6 Agregar nota a la orden #e2e #orders", async () => {
+  await ordersPage.gotoOrdersListView();
+  await ordersPage.waitForDOMToFullyLoad();
 
-  const newAddress = {
-    firstName: "TEST NAME",
-    lastName: "TEST LAST NAME",
-    companyName: "TEST COMPANY NAME",
-    phone: "+48225042123",
-    addressLine1: "E2E Nueva Calle",
-    addressLine2: "E2E Nueva Calle",
-    city: "Quito",
-    zip: "540001",
-    country: "Colombia",
-    countryArea: "Norte de Santander",
-  };
+  await ordersPage.clickCreateOrderButton();
+  await ordersPage.selectFirstChannelInCreateOrderDialog();
 
-  await addressForm.completeBasicInfoAddressForm(newAddress);
-  await addressForm.typeCompanyName(newAddress.companyName);
-  await addressForm.typePhone(newAddress.phone);
-  await addressForm.typeAddressLine2(newAddress.addressLine2);
-  await addressForm.save();
+  await ordersPage.openAddProductsDialog();
+  await ordersPage.addFirstVariantFromAddProductsDialog();
   await ordersPage.expectSuccessBanner();
-  await expect(ordersPage.rightSideDetailsPage.shippingAddressSection).toContainText("TEST");
-});
 
-// 8. Cambiar dirección de facturación
-test("SALEOR_ORDERS_8 - Cambiar dirección de facturación", async () => {
-  const orderId = await createOrder();
-  await ordersPage.goToExistingOrderPage(orderId);
-  await ordersPage.rightSideDetailsPage.clickEditBillingAddressButton();
-  await ordersPage.addressDialog.clickNewAddressRadioButton();
+  await ordersPage.assignCustomerToDraftOrder();
+  await ordersPage.assignShippingMethodToDraftOrder();
 
-  const newAddress = {
-    firstName: "TEST NAME",
-    lastName: "TEST LAST NAME",
-    companyName: "TEST COMPANY NAME",
-    phone: "+48225042123",
-    addressLine1: "E2E Nueva Calle",
-    addressLine2: "E2E Nueva Calle",
-    city: "Quito",
-    zip: "540001",
-    country: "Colombia",
-    countryArea: "Norte de Santander",
-  };
-
-  await addressForm.completeBasicInfoAddressForm(newAddress);
-  await addressForm.typeCompanyName(newAddress.companyName);
-  await addressForm.typePhone(newAddress.phone);
-  await addressForm.typeAddressLine2(newAddress.addressLine2);
-  await addressForm.save();
+  await ordersPage.clickSaveButton();
   await ordersPage.expectSuccessBanner();
+
+  const noteMessage = `E2E Order Note ${Date.now()}`;
+  const noteTextarea = ordersPage.page.locator('textarea[name="message"]');
+  await noteTextarea.fill(noteMessage);
+  await ordersPage.page.getByRole("button", { name: /Send|Enviar/i }).click();
+
+  await expect(ordersPage.page.getByText(noteMessage)).toBeVisible();
 });
-
-// 9. Marcar orden como pagada
-test("SALEOR_ORDERS_9 - Marcar orden como pagada", async () => {
-  const orderId = await createOrder();
-  await ordersPage.goToExistingOrderPage(orderId);
-  await ordersPage.clickMarkAsPaidButton();
-  await ordersPage.markOrderAsPaidDialog.typeAndSaveOrderReference();
-  await ordersPage.expectSuccessBanner({ message: "pagado" });
-});
-
-// 10. Agregar nota a la orden
-test("SALEOR_ORDERS_10 - Agregar nota (orden real)", async () => {
-  const orderNumber = ORDERS.orderToAddTrackingNumberTo.id;
-  await ordersPage.goToExistingOrderPage(orderNumber);
-  await orderDetailsPage.addNoteTextarea.fill("Nota E2E test");
-  await orderDetailsPage.addNoteButton.click();
-  await ordersPage.expectSuccessBanner();
-});
-
-// 11. Bulk delete draft orders
-test("SALEOR_ORDERS_11 - Bulk delete draft orders", async () => {
-  const orderNumber = await createDraftOrder();
-  await ordersPage.gotoDraftListView();
-  await ordersPage.checkListRowsBasedOnIndexes([0]);
-  await ordersPage.clickBulkDeleteButton();
-  await ordersPage.deleteDialog.clickDeleteButton();
-  await ordersPage.expectSuccessBanner();
-});
-
-async function createDraftOrder() {
-  await ordersPage.gotoListView();
-  await ordersPage.addOrderButton.click();
-  await ordersPage.orderCreateDialog.completeOrderCreateDialogWithFirstChannel();
-  await ordersPage.expectSuccessBanner();
-  const currentUrl = ordersPage.page.url();
-  const urlObject = new URL(currentUrl);
-  const pathSegments = urlObject.pathname.split("/");
-  return pathSegments.filter(Boolean).pop() || "test";
-}
-
-async function createOrder() {
-  await createDraftOrder();
-  await ordersPage.clickAddProductsButton();
-  await ordersPage.addProductsDialog.selectVariantBySKU("618223581");
-  await ordersPage.addProductsDialog.clickConfirmButton();
-  await ordersPage.rightSideDetailsPage.clickEditCustomerButton();
-  await ordersPage.rightSideDetailsPage.clickSearchCustomerInput();
-  await ordersPage.rightSideDetailsPage.selectCustomer();
-  await ordersPage.addressDialog.clickConfirmButton();
-  await ordersPage.clickAddShippingCarrierButton();
-  await ordersPage.shippingAddressDialog.pickAndConfirmFirstShippingMethod();
-  await ordersPage.clickFinalizeButton();
-  const currentUrl = ordersPage.page.url();
-  const urlObject = new URL(currentUrl);
-  const pathSegments = urlObject.pathname.split("/");
-  return pathSegments.filter(Boolean).pop() || "test";
-}

@@ -3,7 +3,6 @@ import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 
 import { SUCCESS_BANNER_TIMEOUT } from "../../playwright.config";
-import { URL_LIST } from "@data/url";
 
 export class BasePage {
   readonly page: Page;
@@ -265,14 +264,6 @@ export class BasePage {
     return rowIndexes;
   }
 
-  async assertRowExistsByText(name: string) {
-    const indexes = await this.findRowIndexBasedOnText([name]);
-    if (indexes.length === 0) {
-      throw new Error(`No row found in data grid for "${name}"`);
-    }
-    return indexes;
-  }
-
   async searchAndFindRowIndexes(searchItem: string) {
     await this.typeInSearchOnListView(searchItem);
 
@@ -351,10 +342,5 @@ export class BasePage {
 
   async waitForDatagridLoaderToDisappear() {
     await this.dataGridLoader.waitFor({ state: "hidden" });
-  }
-
-  async gotoProductListPage(extra = "") {
-    await this.page.goto(URL_LIST.products + extra);
-    await this.waitForGrid();
   }
 }

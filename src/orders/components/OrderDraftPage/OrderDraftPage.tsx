@@ -113,7 +113,6 @@ const OrderDraftPage = (props: OrderDraftPageProps) => {
         <TopNav.Menu
           items={[
             {
-              testId: "cancel-order",
               label: intl.formatMessage({
                 id: "PAqicb",
                 defaultMessage: "Cancel order",

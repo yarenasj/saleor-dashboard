@@ -104,12 +104,9 @@ export const TimelineAddNote = (props: TimelineAddNoteProps) => {
           name="message"
           fullWidth
           multiline
-          inputProps={{
-            "data-test-id": "add-note-textarea",
-          }}
           InputProps={{
             endAdornment: (
-              <Button className={classes.button} disabled={disabled} onClick={e => submit(e)} data-test-id="add-note-button">
+              <Button className={classes.button} disabled={disabled} onClick={e => submit(e)}>
                 <FormattedMessage
                   id="v/1VA6"
                   defaultMessage="Send"

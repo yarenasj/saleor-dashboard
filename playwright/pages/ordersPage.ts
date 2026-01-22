@@ -1,109 +1,234 @@
 import { URL_LIST } from "@data/url";
-import type { Page } from "@playwright/test";
 import { BasePage } from "@pages/basePage";
-import { DeleteDialog } from "./dialogs/deleteDialog";
-import { OrderCreateDialog } from "./dialogs/orderCreateDialog";
-import { RightSideDetailsPage } from "./pageElements/rightSideDetailsSection";
-import { AddressDialog } from "./dialogs/addressDialog";
-import { ShippingAddressDialog } from "./dialogs/shippingMethodDialog";
-import { MarkOrderAsPaidDialog } from "./dialogs/markOrderAsPaidDialog";
-import { AddProductsDialog } from "./dialogs/addProductsDialog";
+import type { Page } from "@playwright/test";
 
 export class OrdersPage extends BasePage {
   readonly page: Page;
-  readonly addOrderButton;
-  readonly deleteDialog: DeleteDialog;
-  readonly orderCreateDialog: OrderCreateDialog;
-  readonly rightSideDetailsPage: RightSideDetailsPage;
-  readonly addressDialog: AddressDialog;
-  readonly shippingAddressDialog: ShippingAddressDialog;
-  readonly addProducts;
-  readonly finalizeButton;
-  readonly addRefundButton;
-  readonly addShippingCarrierLink;
-  readonly markAsPaidButton;
-  readonly markOrderAsPaidDialog: MarkOrderAsPaidDialog;
-  readonly fulfillButton;
-  readonly addProductsDialog: AddProductsDialog;
 
-  constructor(page: Page) {
+  constructor(
+    page: Page,
+    readonly createOrderButton = page.getByTestId("create-order-button"),
+    readonly channelAutocomplete = page.getByTestId("channel-autocomplete"),
+    readonly orderPaymentCard = page.getByTestId("OrderPayment"),
+    readonly markAsPaidButton = page.getByTestId("markAsPaidButton"),
+    readonly orderBalanceStatus = page.getByTestId("payment-status"),
+    readonly fulfillButton = page.getByTestId("fulfill-button"),
+    readonly fulfilledOrderSection = page.getByTestId("fulfilled-order-section"),
+    readonly topNavMenu = page.getByTestId("menu"),
+    readonly showMoreButton = page.getByTestId("show-more-button"),
+    readonly cancelOrderMenuItem = page.locator('[role="menuitem"]', { hasText: "Cancelar pedido" }),
+    readonly addProductsButton = page.getByTestId("add-products-button"),
+    readonly transactionReferenceInput = page
+      .getByTestId("transaction-reference-input")
+      .locator("input"),
+  ) {
     super(page);
     this.page = page;
-    this.addOrderButton = page.getByTestId("create-order-button");
-    this.deleteDialog = new DeleteDialog(page);
-    this.orderCreateDialog = new OrderCreateDialog(page);
-    this.rightSideDetailsPage = new RightSideDetailsPage(page);
-    this.addressDialog = new AddressDialog(page);
-    this.shippingAddressDialog = new ShippingAddressDialog(page);
-    this.addProducts = page.getByTestId("add-products-button");
-    this.finalizeButton = page.getByTestId("button-bar-confirm");
-    this.addRefundButton = page.getByTestId("refund-button");
-    this.addShippingCarrierLink = page.getByTestId("add-shipping-carrier");
-    this.markAsPaidButton = page.getByTestId("markAsPaidButton");
-    this.markOrderAsPaidDialog = new MarkOrderAsPaidDialog(page);
-    this.fulfillButton = page.getByTestId("fulfill-button");
-    this.addProductsDialog = new AddProductsDialog(page);
   }
 
-  async gotoListView() {
+  async gotoOrdersListView() {
     await this.page.goto(URL_LIST.orders);
-    await this.waitForDatagridLoaderToDisappear();
   }
 
-  async gotoDraftListView() {
+  async gotoDraftOrdersListView() {
     await this.page.goto(URL_LIST.draftOrders);
-    await this.waitForDatagridLoaderToDisappear();
   }
 
-  async goToExistingOrderPage(orderId: string) {
-    const orderLink = URL_LIST.orders + orderId;
-
-    console.log("Navigating to order details view: " + orderLink);
-    await this.page.goto(orderLink);
-    await this.waitForDOMToFullyLoad();
+  async clickCreateOrderButton() {
+    await this.createOrderButton.click();
   }
 
-  async assertOrderInList(orderNumberOrEmail: string) {
-    await this.assertRowExistsByText(orderNumberOrEmail);
+  async selectFirstChannelInCreateOrderDialog() {
+    // ChannelPickerDialog uses Combobox with data-test-id="channel-autocomplete"
+    await this.channelAutocomplete.click();
+
+    const options = this.page.getByTestId("select-option");
+
+    await options.first().click();
+    // Confirm button in ActionDialog has data-test-id="submit"
+    await this.page.getByTestId("submit").click();
   }
 
-  async assertOrderNotInList(orderNumberOrEmail: string) {
-    const indexes = await this.findRowIndexBasedOnText([orderNumberOrEmail]);
-    if (indexes.length > 0) {
-      throw new Error(`Order "${orderNumberOrEmail}" still exists in grid after delete.`);
+  async openDraftFromRow(orderNumber: string) {
+    const row = this.page.locator("table tr").filter({ hasText: orderNumber }).first();
+
+    await row.click();
+  }
+
+  async openCancelDraftFromTopMenu() {
+    // Open card/menu dropdown and click on localized "Cancelar pedido" entry
+    await this.showMoreButton.click();
+    await this.cancelOrderMenuItem.click();
+  }
+
+  async openCancelOrderFromTopMenu() {
+    await this.showMoreButton.click();
+    await this.cancelOrderMenuItem.click();
+  }
+
+  async assignCustomerToDraftOrder() {
+    // Open customer edit combobox
+    await this.page.getByTestId("edit-customer").click();
+
+    const customerCombobox = this.page.getByTestId("select-customer");
+
+    await customerCombobox.click();
+    // Search explicitly for a customer with existing addresses (e.g. "ashley")
+    await customerCombobox.fill("ashley");
+
+    const allOptions = this.page.getByTestId("select-option");
+    const ashleyOptions = allOptions.filter({ hasText: /ashley/i });
+
+    const ashleyCount = await ashleyOptions.count();
+
+    if (ashleyCount >= 2) {
+      // Usar la segunda opción de Ashley como indicas
+      await ashleyOptions.nth(1).click();
+    } else if (ashleyCount === 1) {
+      await ashleyOptions.first().click();
+    } else {
+      // Fallback a la primera opción disponible si no hay "ashley"
+      await allOptions.first().click();
+    }
+
+    // Después de seleccionar Ashley, puede aparecer un diálogo de confirmación.
+    // Si aparece, pulsa el botón de continuar/guardar (data-test-id="submit").
+    const dialog = this.dialog.first();
+
+    try {
+      await dialog.waitFor({ state: "visible", timeout: 3000 });
+
+      const submitButton = dialog.getByTestId("submit");
+
+      if ((await submitButton.count()) > 0) {
+        await submitButton.first().click();
+      }
+    } catch {
+      // Si no hay diálogo o tarda más de 3s en aparecer, continuamos sin fallar.
     }
   }
 
-  async clickOrderRow(orderNumberOrEmail: string) {
-    await this.clickListRowBasedOnContainingText(orderNumberOrEmail);
+  async assignShippingMethodToDraftOrder() {
+    // Open shipping carrier dialog from order summary
+    await this.page.getByTestId("add-shipping-carrier").click();
+
+    const dialog = this.dialog.first();
+
+    await dialog.waitFor({ state: "visible" });
+
+    const selectShippingMethodInput = this.page.getByTestId("shipping-method-select");
+    const shippingMethodOption = this.page.getByTestId("select-option");
+
+    await selectShippingMethodInput.click();
+    await shippingMethodOption.first().click();
+    await this.page.getByTestId("confirm-button").click();
+    await dialog.waitFor({ state: "hidden" });
   }
 
-  async checkListRowsBasedOnOrderNumbers(numbers: string[]) {
-    await this.checkListRowsBasedOnContainingText(numbers);
+  async setShippingAddressForDraftOrder() {
+    // Open shipping address edit dialog from customer card
+    await this.page.getByTestId("edit-shipping-address").click();
+
+    const dialog = this.dialog.first();
+
+    await dialog.waitFor({ state: "visible" });
+
+    const timestamp = Date.now();
+
+    // Seleccionar la opción de "Añadir dirección" mediante el radio NEW_ADDRESS
+    const newAddressRadio = dialog.locator('input[type="radio"][value="newAddress"]').first();
+    await newAddressRadio.check();
+
+    // Esperar a que aparezca el formulario de dirección asociado a NEW_ADDRESS
+    const firstNameInput = this.page.getByTestId("first-name-input").locator("input");
+    await firstNameInput.fill(`E2E Shipping ${timestamp}`);
+    await this.page.getByTestId("last-name-input").locator("input").fill("Automation");
+    await dialog.locator('input[name="streetAddress1"]').fill("Teczowa 7");
+    await dialog.locator('input[name="city"]').fill("WROCLAW");
+
+    await dialog.getByTestId("submit").click();
+    await dialog.waitFor({ state: "hidden" });
   }
 
-  async clickBulkDeleteButton() {
-    await this.clickBulkDeleteGridRowsButton();
+  async setBillingAddressForOrder() {
+    await this.page.getByTestId("edit-billing-address").click();
+
+    const dialog = this.dialog.first();
+
+    await dialog.waitFor({ state: "visible" });
+
+    const timestamp = Date.now();
+
+    // Seleccionar la opción de "Añadir dirección" mediante el radio NEW_ADDRESS
+    const newAddressRadio = dialog.locator('input[type="radio"][value="newAddress"]').first();
+    await newAddressRadio.click();
+
+    // Esperar a que aparezca el formulario de dirección asociado a NEW_ADDRESS
+    const firstNameInput = this.page.getByTestId("first-name-input").locator("input");
+    await firstNameInput.fill(`E2E Billing ${timestamp}`);
+    await dialog.locator('input[name="lastName"]').fill("Automation");
+    await dialog.locator('input[name="streetAddress1"]').fill("Teczowa 7");
+    await dialog.locator('input[name="city"]').fill("WROCLAW");
+
+    await dialog.getByTestId("submit").click();
+    await dialog.waitFor({ state: "hidden" });
   }
 
-  async clickAddShippingCarrierButton() {
-    await this.addShippingCarrierLink.click();
+  async confirmDialog() {
+    await this.dialog.getByTestId("submit").click();
   }
 
-  async clickAddProductsButton() {
-    await this.addProducts.click();
-  }
-
-  async clickFinalizeButton() {
-    await this.finalizeButton.click({ timeout: 90000 });
-  }
-
-  async clickMarkAsPaidButton() {
-    await this.markAsPaidButton.waitFor({ state: "visible", timeout: 60000 });
-    await this.markAsPaidButton.click();
-  }
-
-  async clickFulfillButton() {
+  async clickFulfillButtonOnOrderDetails() {
     await this.fulfillButton.click();
+  }
+
+  async clickFulfillConfirmButton() {
+    await this.page.getByTestId("button-bar-confirm").click();
+  }
+
+  async selectFirstWarehouseOnFulfillPage() {
+    // En la página de fulfill, hay una única línea con un botón para seleccionar warehouse
+    const selectWarehouseButton = this.page.getByTestId("select-warehouse-button").first();
+
+    await selectWarehouseButton.click();
+
+    const dialog = this.dialog.first();
+
+    await dialog.waitFor({ state: "visible" });
+
+    // Seleccionar el primer warehouse disponible (primer radio)
+    const firstRadio = dialog.locator('input[type="radio"]').first();
+    await firstRadio.check();
+
+    // Confirmar con el botón "Select" / "Seleccionar"
+    await dialog.getByRole("button", { name: /Select|Seleccionar/i }).click();
+
+    await dialog.waitFor({ state: "hidden" });
+  }
+
+  async clickMarkAsPaid() {
+    await this.page.getByTestId("markAsPaidButton").click();
+  }
+
+  async fillTransactionReference(reference: string) {
+    await this.transactionReferenceInput.fill(reference);
+  }
+
+  async openAddProductsDialog() {
+    await this.addProductsButton.click();
+  }
+
+  async addFirstVariantFromAddProductsDialog() {
+    const dialog = this.dialog.first();
+
+    await dialog.waitFor({ state: "visible" });
+
+    const firstVariantRow = dialog.getByTestId("variant").first();
+
+    await firstVariantRow.getByRole("checkbox").click();
+
+    await dialog.getByTestId("confirm-button").click();
+
+    await dialog.waitFor({ state: "hidden" });
   }
 }

@@ -207,7 +207,7 @@ export const CUSTOMER_ADDRESS = {
 };
 export const CATEGORIES = {
   categoryToBeUpdated: {
-    id: "Q2F0ZWdvcnk6NDY%3D",
+    id: "Q2F0ZWdvcnk6NDU%3D",
     name: "Category to update",
   },
   categoriesToBeBulkDeleted: {
@@ -227,7 +227,7 @@ export const COLLECTIONS = {
     names: ["Saleor automation collection"],
   },
   e2eCollection: {
-    id: "Q29sbGVjdGlvbjoxMg%3D%3D",
+    id: "Q29sbGVjdGlvbjoxNjc=",
     name: "e2e collection",
   },
 };
@@ -319,7 +319,7 @@ export const WAREHOUSES = {
 
 export const PRODUCTS = {
   singleProductType: {
-    id: "UHJvZHVjdFR5cGU6MjU%3D?",
+    id: "UHJvZHVjdFR5cGU6NDQ%3D?",
     info: "Single product type",
   },
   singleProductTypeToBeUpdated: {
@@ -425,8 +425,8 @@ export const PRODUCTS = {
 };
 
 export const ORDERS = {
-  draftOrdersToBeUpdated: {
-    ids: ["T3JkZXI6NWJhZWQ1MWYtMjliMy00ZDRkLWEwY2UtNDQyY2VjZGIxZDA3"],
+  draftOrdersToBeDeleted: {
+    ids: ["#3266", "#3265"],
   },
   draftOrderChannelPLN: {
     id: "T3JkZXI6Zjg0NTk3N2EtM2Y3Yy00NDY3LWI3N2MtZDY0ZjhhMDU2MmQy",
@@ -447,7 +447,7 @@ export const ORDERS = {
     },
   },
   orderToAddTrackingNumberTo: {
-    id: "T3JkZXI6NTNiOTA2ZmQtNmMyNS00MzEwLWIzNDktMWUxNzM1ZGNiMWIx",
+    id: "T3JkZXI6M2NkYWE4NGItNzgxNi00ZWI2LWE1MGMtODE0NzY5YWM0MTEw",
   },
   orderToMarkAsPaidAndFulfill: {
     id: "T3JkZXI6Yzg2ZDMzYmEtMTA5Yi00MzUyLTkzYWItOTljMGE3Zjk4ZGE5",
@@ -767,15 +767,3 @@ export const CUSTOMERS = {
     lastName: "to-be-deactivated",
   },
 };
-
-// e2eTestData.ts
-export function getTestProductData() {
-  const unique = Date.now();
-  return {
-    id: 'UHJvZHVjdDoxNjc%3D',
-    name: `Producto E2E ${unique}`,
-    category: "Camisetas",     // Usa categorías reales existentes en tu Saleor
-    type: "Juice",   // Usa tipos de producto reales existentes
-    sku: `E2ESKU-${unique}`,
-  };
-}
