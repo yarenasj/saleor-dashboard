@@ -40,7 +40,6 @@ export const ChannelStatus = ({ disabled, isActive, updateChannelStatus }: Chann
           disabled={disabled}
           onClick={() => updateChannelStatus()}
           marginTop={2}
-          data-test-id="channel-status-toggle"
         >
           {isActive ? (
             <FormattedMessage id="MHVglr" defaultMessage="Deactivate" description="deactivate" />

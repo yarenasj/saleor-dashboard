@@ -8,46 +8,66 @@ export class CustomersPage extends BasePage {
   constructor(
     page: Page,
     readonly createCustomerButton = page.getByTestId("create-customer"),
-    readonly customerFirstNameInput = page.getByTestId("customer-first-name").locator("input"),
-    readonly customerLastNameInput = page.getByTestId("customer-last-name").locator("input"),
-    readonly customerEmailInput = page.getByTestId("customer-email").locator("input"),
+    readonly customerFirstNameInput = page.getByTestId("customer-first-name"),
+    readonly customerLastNameInput = page.getByTestId("customer-last-name"),
+    readonly customerEmailInput = page.getByTestId("customer-email"),
+    readonly customerNoteInput = page.getByTestId("customer-note"),
     readonly customerActiveCheckbox = page.getByTestId("customer-active-checkbox"),
+    readonly saveButton = page.getByTestId("button-bar-confirm"),
+    readonly deleteButton = page.getByTestId("button-bar-delete"),
     readonly manageAddressesButton = page.getByTestId("manage-addresses"),
     readonly addAddressButton = page.getByTestId("add-address"),
-    readonly addressFirstNameInput = page.getByTestId("first-name-input").locator("input"),
-    readonly addressLastNameInput = page.getByTestId("last-name-input").locator("input"),
-    readonly addressLine1Input = page.getByTestId("address-line-1-input").locator("input"),
-    readonly addressCityInput = page.getByTestId("city-input").locator("input"),
-    readonly addressPostalCodeInput = page.getByTestId("zip-input").locator("input"),
+    readonly addressFirstNameInput = page.getByTestId("first-name-input"),
+    readonly addressLastNameInput = page.getByTestId("last-name-input"),
+    readonly addressLine1Input = page.getByTestId("address-line-1-input"),
+    readonly addressCityInput = page.getByTestId("city-input"),
+    readonly addressZipInput = page.getByTestId("zip-input"),
     readonly addressCountrySelect = page.getByTestId("address-edit-country-select-field"),
-    readonly selectOptions = page.getByTestId("select-option"),
-    readonly addressCards = page.getByTestId("address-card"),
   ) {
     super(page);
     this.page = page;
   }
 
-  async gotoCustomersListView() {
+  async gotoCustomerListView() {
     await this.page.goto(URL_LIST.customers);
   }
 
-  async clickCreateNewCustomerButton() {
+  async gotoExistingCustomerPage(customerId: string) {
+    const customerUrl = URL_LIST.customers + customerId;
+
+    await console.log("Navigating to customer details: " + customerUrl);
+    await this.page.goto(customerUrl);
+  }
+
+  async clickCreateCustomerButton() {
     await this.createCustomerButton.click();
   }
 
+  async clickSaveButton() {
+    await this.saveButton.click();
+  }
+
+  async clickDeleteButton() {
+    await this.deleteButton.click();
+  }
+
   async typeCustomerFirstName(firstName: string) {
-    await this.customerFirstNameInput.fill(firstName);
+    await this.customerFirstNameInput.locator("input").fill(firstName);
   }
 
   async typeCustomerLastName(lastName: string) {
-    await this.customerLastNameInput.fill(lastName);
+    await this.customerLastNameInput.locator("input").fill(lastName);
   }
 
   async typeCustomerEmail(email: string) {
-    await this.customerEmailInput.fill(email);
+    await this.customerEmailInput.locator("input").fill(email);
   }
 
-  async toggleCustomerActive() {
+  async typeCustomerNote(note: string) {
+    await this.customerNoteInput.locator("textarea").first().fill(note);
+  }
+
+  async toggleCustomerActiveCheckbox() {
     await this.customerActiveCheckbox.click();
   }
 
@@ -56,54 +76,37 @@ export class CustomersPage extends BasePage {
   }
 
   async clickAddAddressButton() {
-    const addAddressByTestId = this.page.getByTestId("add-address");
-
-    if ((await addAddressByTestId.count()) > 0) {
-      await addAddressByTestId.click({ force: true });
-    } else {
-      await this.page
-        .getByRole("button", { name: /Add address|Añadir dirección|Agregar dirección/i })
-        .click({ force: true });
-    }
+    await this.page.waitForTimeout(1000);
+    await this.addAddressButton.click();
   }
 
-  async fillAddressFirstName(firstName: string) {
-    await this.addressFirstNameInput.fill(firstName);
+  async typeAddressFirstName(firstName: string) {
+    await this.addressFirstNameInput.locator("input").fill(firstName);
   }
 
-  async fillAddressLastName(lastName: string) {
-    await this.addressLastNameInput.fill(lastName);
+  async typeAddressLastName(lastName: string) {
+    await this.addressLastNameInput.locator("input").fill(lastName);
   }
 
-  async fillAddressLine1(addressLine1: string) {
-    await this.addressLine1Input.fill(addressLine1);
+  async typeAddressLine1(address: string) {
+    await this.addressLine1Input.locator("input").fill(address);
   }
 
-  async fillAddressCity(city: string) {
-    await this.addressCityInput.fill(city);
+  async typeAddressCity(city: string) {
+    await this.addressCityInput.locator("input").fill(city);
   }
 
-  async fillAddressPostalCode(postalCode: string) {
-    await this.addressPostalCodeInput.fill(postalCode);
+  async typeAddressZip(zip: string) {
+    await this.addressZipInput.locator("input").fill(zip);
   }
 
-  async selectFirstCountryInAddressForm() {
-    await this.selectCountryInAddressForm("Poland");
-  }
-
-  async selectCountryInAddressForm(country: string) {
+  async selectAddressCountry(country: string) {
     await this.addressCountrySelect.click();
-    await this.addressCountrySelect.fill(country);
-    await this.selectOptions.filter({ hasText: country }).first().click();
-  }
-
-  async openFirstAddressMenu() {
-    const firstCard = this.addressCards.first();
-
-    await firstCard.getByTestId("show-more-button").click();
-  }
-
-  async clickDeleteAddressMenuItem() {
-    await this.page.getByTestId("delete-address").click();
+    await this.page.waitForTimeout(500);
+    await this.page.locator('input[name="country"]').fill(country);
+    await this.page.waitForTimeout(1500);
+    // Buscar la opción que contenga el texto del país
+    const option = this.page.locator(`[role="option"]:has-text("${country}")`).first();
+    await option.click();
   }
 }

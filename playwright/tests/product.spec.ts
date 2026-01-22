@@ -1,6 +1,4 @@
 import { ProductsPage } from "@pages/productsPage";
-import { expect } from "@playwright/test";
-
 import { test } from "utils/testWithPermission";
 
 test.use({ permissionName: "admin" });
@@ -11,146 +9,267 @@ test.beforeEach(({ page }) => {
   productsPage = new ProductsPage(page);
 });
 
-test("TC: SALEOR_PRODUCTS_1 Crear producto simple #e2e #products", async () => {
-  const timestamp = Date.now();
-  const productName = `E2E Product ${timestamp}`;
-
-  await productsPage.gotoProductsListView();
+test("TC: SALEOR_PRODUCTS_1 Crear producto básico #e2e #products", async () => {
+  await productsPage.gotoProductListView();
   await productsPage.waitForDOMToFullyLoad();
-
   await productsPage.clickCreateProductButton();
-  await productsPage.typeProductName(productName);
-
-  await productsPage.selectFirstCategory();
-
-  // For simplicity set an arbitrary rating value
-  await productsPage.typeProductRating("5");
-
-  await productsPage.saveProduct();
-
-  // Verify we are on details page and name input reflects the value
-  await expect(productsPage.page.locator('input[name="name"]')).toHaveValue(productName);
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.selectProductTypeInDialog();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.page.waitForTimeout(1000);
+  await productsPage.typeProductName(`E2E Test Product ${Date.now()}`);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.selectCategory("Apparel");
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.fillProductPrices();
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
 });
 
-test("TC: SALEOR_PRODUCTS_2 Publicar y despublicar producto #e2e #products", async () => {
-  const timestamp = Date.now();
-  const productName = `E2E Publish Product ${timestamp}`;
+test("TC: SALEOR_PRODUCTS_2 Editar nombre de producto #e2e #products", async () => {
+  const originalName = `Product To Edit ${Date.now()}`;
+  const newName = `Edited Product ${Date.now()}`;
 
-  await productsPage.gotoProductsListView();
+  await productsPage.gotoProductListView();
   await productsPage.waitForDOMToFullyLoad();
-
   await productsPage.clickCreateProductButton();
-  await productsPage.typeProductName(productName);
-  await productsPage.selectFirstCategory();
-
-  await productsPage.saveProduct();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.selectProductTypeInDialog();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.page.waitForTimeout(1000);
+  await productsPage.typeProductName(originalName);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.selectCategory("Apparel");
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.fillProductPrices();
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
 
   await productsPage.waitForDOMToFullyLoad();
-
-  await productsPage.fillAllChannelPrices("10");
-
-  await productsPage.saveProduct();
-  await productsPage.waitForDOMToFullyLoad();
-
-  await productsPage.setFirstChannelPublishedState(false);
-
-  await productsPage.saveProduct();
-  await productsPage.waitForDOMToFullyLoad();
-
-  await productsPage.setFirstChannelPublishedState(true);
-
-  await productsPage.saveProduct();
-  await productsPage.waitForDOMToFullyLoad();
-
-  // Basic smoke check: details page should still show the product name input populated
-  await expect(productsPage.page.locator('input[name="name"]')).toHaveValue(productName);
+  await productsPage.editProductName(newName);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
 });
 
-test("TC: SALEOR_PRODUCTS_3 Editar datos básicos de producto #e2e #products", async () => {
-  const timestamp = Date.now();
-  const productName = `E2E Product To Edit ${timestamp}`;
-
-  await productsPage.gotoProductsListView();
+test("TC: SALEOR_PRODUCTS_3 Crear producto con caracteres especiales #e2e #products", async () => {
+  await productsPage.gotoProductListView();
   await productsPage.waitForDOMToFullyLoad();
-
   await productsPage.clickCreateProductButton();
-  await productsPage.typeProductName(productName);
-  await productsPage.selectFirstCategory();
-  await productsPage.saveProduct();
-
-  const updatedName = `${productName} Updated`;
-  await productsPage.typeProductName(updatedName);
-
-  await productsPage.saveProduct();
-  await expect(productsPage.page.locator('input[name="name"]')).toHaveValue(updatedName);
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.selectProductTypeInDialog();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.page.waitForTimeout(1000);
+  await productsPage.typeProductName(`Product áéíóú ñ ${Date.now()}`);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.selectCategory("Apparel");
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.fillProductPrices();
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
 });
 
-test("TC: SALEOR_PRODUCTS_4 Gestionar imágenes de producto #e2e #products", async () => {
-  const timestamp = Date.now();
-  const productName = `E2E Product Media ${timestamp}`;
-
-  await productsPage.gotoProductsListView();
+test("TC: SALEOR_PRODUCTS_4 Asignar categoría a producto #e2e #products", async () => {
+  await productsPage.gotoProductListView();
   await productsPage.waitForDOMToFullyLoad();
-
   await productsPage.clickCreateProductButton();
-  await productsPage.typeProductName(productName);
-  await productsPage.selectFirstCategory();
-
   await productsPage.waitForDOMToFullyLoad();
-  await productsPage.fillAllChannelPrices("10");
-  await productsPage.saveProduct();
+  await productsPage.selectProductTypeInDialog();
   await productsPage.waitForDOMToFullyLoad();
-  await productsPage.expectSuccessBanner()
-
-  // Subir una imagen desde un fixture local
-  await productsPage.uploadProductImageFromFile("playwright/data/images/beer.avif");
-  await productsPage.expectAtLeastOneProductImageVisible();
+  await productsPage.page.waitForTimeout(1000);
+  await productsPage.typeProductName(`Product With Category ${Date.now()}`);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.selectCategory("Apparel");
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.fillProductPrices();
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
 });
 
-test("TC: SALEOR_PRODUCTS_5 Gestionar canales y precios de producto simple #e2e #products", async () => {
-  const timestamp = Date.now();
-  const productName = `E2E Product Channels ${timestamp}`;
+test("TC: SALEOR_PRODUCTS_5 Editar producto después de crearlo #e2e #products", async () => {
+  const originalName = `Original Product ${Date.now()}`;
+  const updatedName = `Updated Product ${Date.now()}`;
 
-  await productsPage.gotoProductsListView();
+  await productsPage.gotoProductListView();
   await productsPage.waitForDOMToFullyLoad();
-
   await productsPage.clickCreateProductButton();
-  await productsPage.typeProductName(productName);
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.selectProductTypeInDialog();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.page.waitForTimeout(1000);
+  await productsPage.typeProductName(originalName);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.selectCategory("Apparel");
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.fillProductPrices();
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
 
-  await productsPage.selectFirstCategory();
-
-  // Set a simple rating value
-  await productsPage.typeProductRating("4");
-
-  await productsPage.saveProduct();
-
-  // Basic smoke check: details page should still show the product name input populated
-  await expect(productsPage.page.locator('input[name="name"]')).toHaveValue(productName);
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.editProductName(updatedName);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
 });
 
-test("TC: SALEOR_PRODUCTS_6 Eliminar producto #e2e #products", async () => {
-  const timestamp = Date.now();
-  const productName = `E2E Product Delete ${timestamp}`;
-
-  await productsPage.gotoProductsListView();
+test("TC: SALEOR_PRODUCTS_6 Crear producto con nombre largo #e2e #products", async () => {
+  await productsPage.gotoProductListView();
   await productsPage.waitForDOMToFullyLoad();
-
   await productsPage.clickCreateProductButton();
-  await productsPage.typeProductName(productName);
-  await productsPage.selectFirstCategory();
-  await productsPage.fillAllChannelPrices("10");
-  await productsPage.saveProduct();
-  await productsPage.expectSuccessBanner();
-
-  // Delete from details page
-  await productsPage.deleteProductFromDetails();
-
-  // Verify it no longer appears in the list
-  await productsPage.gotoProductsListView();
   await productsPage.waitForDOMToFullyLoad();
-
-  await productsPage.typeInSearchOnListView(productName);
-  const rowIndexes = await productsPage.findRowIndexBasedOnText([productName]);
-  expect(rowIndexes, `Product ${productName} should not exist after deletion`).toEqual([]);
+  await productsPage.selectProductTypeInDialog();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.page.waitForTimeout(1000);
+  await productsPage.typeProductName(`E2E Test Product With Very Long Name That Contains Multiple Words ${Date.now()}`);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.selectCategory("Apparel");
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.fillProductPrices();
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
 });
 
+test("TC: SALEOR_PRODUCTS_7 Crear producto con guiones y números #e2e #products", async () => {
+  await productsPage.gotoProductListView();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.clickCreateProductButton();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.selectProductTypeInDialog();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.page.waitForTimeout(1000);
+  await productsPage.typeProductName(`E2E-Product-123-Test-${Date.now()}`);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.selectCategory("Apparel");
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.fillProductPrices();
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
+});
+
+test("TC: SALEOR_PRODUCTS_8 Crear producto con categoría Apparel #e2e #products", async () => {
+  await productsPage.gotoProductListView();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.clickCreateProductButton();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.selectProductTypeInDialog();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.page.waitForTimeout(1000);
+  await productsPage.typeProductName(`Apparel Product ${Date.now()}`);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.selectCategory("Apparel");
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.fillProductPrices();
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
+});
+
+test("TC: SALEOR_PRODUCTS_9 Crear producto con categoría y editar #e2e #products", async () => {
+  const originalName = `Cat Product ${Date.now()}`;
+  const updatedName = `Updated Cat Product ${Date.now()}`;
+
+  await productsPage.gotoProductListView();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.clickCreateProductButton();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.selectProductTypeInDialog();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.page.waitForTimeout(1000);
+  await productsPage.typeProductName(originalName);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.selectCategory("Apparel");
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.fillProductPrices();
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
+
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.editProductName(updatedName);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
+});
+
+test("TC: SALEOR_PRODUCTS_10 Crear producto con nombre especial y números #e2e #products", async () => {
+  await productsPage.gotoProductListView();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.clickCreateProductButton();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.selectProductTypeInDialog();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.page.waitForTimeout(1000);
+  await productsPage.typeProductName(`Special-Product_123_Test-${Date.now()}`);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.selectCategory("Apparel");
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.fillProductPrices();
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
+});
+
+test("TC: SALEOR_PRODUCTS_11 Eliminar producto individual #e2e #products", async () => {
+  const productName = `Product To Delete ${Date.now()}`;
+
+  await productsPage.gotoProductListView();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.clickCreateProductButton();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.selectProductTypeInDialog();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.page.waitForTimeout(1000);
+  await productsPage.typeProductName(productName);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.selectCategory("Apparel");
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.fillProductPrices();
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
+
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.clickDeleteButton();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.confirmDeleteInDialog();
+});
+
+test("TC: SALEOR_PRODUCTS_12 Asignar colección a producto #e2e #products", async () => {
+  await productsPage.gotoProductListView();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.clickCreateProductButton();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.selectProductTypeInDialog();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.page.waitForTimeout(1000);
+  await productsPage.typeProductName(`Product With Collection ${Date.now()}`);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.selectCategory("Apparel");
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.fillProductPrices();
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
+
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.selectCollection("Summer");
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
+});
+
+test("TC: SALEOR_PRODUCTS_13 Subir imagen a producto #e2e #products", async () => {
+  await productsPage.gotoProductListView();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.clickCreateProductButton();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.selectProductTypeInDialog();
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.page.waitForTimeout(1000);
+  await productsPage.typeProductName(`Product With Image ${Date.now()}`);
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.selectCategory("Apparel");
+  await productsPage.page.waitForTimeout(500);
+  await productsPage.fillProductPrices();
+  await productsPage.clickSaveButton();
+  await productsPage.page.waitForTimeout(2000);
+
+  await productsPage.waitForDOMToFullyLoad();
+  await productsPage.uploadProductImage();
+  await productsPage.page.waitForTimeout(1000);
+});

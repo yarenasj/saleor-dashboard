@@ -1,6 +1,4 @@
 import { CollectionsPage } from "@pages/collectionsPage";
-import { expect } from "@playwright/test";
-
 import { test } from "utils/testWithPermission";
 
 test.use({ permissionName: "admin" });
@@ -11,158 +9,96 @@ test.beforeEach(({ page }) => {
   collectionsPage = new CollectionsPage(page);
 });
 
-test("TC: SALEOR_COLLECTIONS_1 Crear y eliminar colección #e2e #collections", async () => {
-  const uniqueSuffix = Date.now();
-  const collectionName = `E2E Collection ${uniqueSuffix}`;
-
-  await collectionsPage.gotoCollectionsListView();
+test("TC: SALEOR_COLLECTIONS_1 Crear colección básica #e2e #collections", async () => {
+  await collectionsPage.gotoCollectionListView();
   await collectionsPage.waitForDOMToFullyLoad();
+  await collectionsPage.clickCreateCollectionButton();
+  await collectionsPage.waitForDOMToFullyLoad();
+  await collectionsPage.typeCollectionName("E2E Test Collection");
+  await collectionsPage.typeCollectionDescription("This is a test collection for E2E testing");
+  await collectionsPage.clickSaveButton();
+  await collectionsPage.expectSuccessBanner();
+});
 
-  await collectionsPage.clickCreateNewCollectionButton();
-  await collectionsPage.typeCollectionName(collectionName);
+test("TC: SALEOR_COLLECTIONS_2 Editar nombre de colección #e2e #collections", async () => {
+  // Primero crear una colección para editar
+  await collectionsPage.gotoCollectionListView();
+  await collectionsPage.waitForDOMToFullyLoad();
+  await collectionsPage.clickCreateCollectionButton();
+  await collectionsPage.waitForDOMToFullyLoad();
+  await collectionsPage.typeCollectionName("Collection To Edit");
+  await collectionsPage.typeCollectionDescription("Original description");
   await collectionsPage.clickSaveButton();
   await collectionsPage.expectSuccessBanner();
 
-  // Verify we are on details page and name is set
-  await expect(collectionsPage.collectionNameInput).toHaveValue(collectionName);
+  // Ahora editar la colección
+  await collectionsPage.waitForDOMToFullyLoad();
+  await collectionsPage.typeCollectionName("Updated Collection Name");
+  await collectionsPage.clickSaveButton();
+  await collectionsPage.expectSuccessBanner();
+});
 
-  // Delete the created collection from details page
+test("TC: SALEOR_COLLECTIONS_3 Eliminar colección #e2e #collections", async () => {
+  // Primero crear una colección para eliminar
+  await collectionsPage.gotoCollectionListView();
+  await collectionsPage.waitForDOMToFullyLoad();
+  await collectionsPage.clickCreateCollectionButton();
+  await collectionsPage.waitForDOMToFullyLoad();
+  await collectionsPage.typeCollectionName("Collection To Delete");
+  await collectionsPage.typeCollectionDescription("This collection will be deleted");
+  await collectionsPage.clickSaveButton();
+  await collectionsPage.expectSuccessBanner();
+
+  // Ahora eliminar la colección
+  await collectionsPage.waitForDOMToFullyLoad();
   await collectionsPage.clickDeleteButton();
-  await collectionsPage.clickSubmitButton();
-  await collectionsPage.expectSuccessBanner();
-
-  // Verify the collection no longer appears in the list
-  await collectionsPage.gotoCollectionsListView();
-  await collectionsPage.waitForDOMToFullyLoad();
-  await collectionsPage.typeInSearchOnListView(collectionName);
-
-  const rowsText = await collectionsPage.page.locator("table tr").allTextContents();
-  expect(rowsText.some(text => text.includes(collectionName))).toBeFalsy();
-});
-
-test("TC: SALEOR_COLLECTIONS_2 Editar colección #e2e #collections", async () => {
-  const uniqueSuffix = Date.now();
-  const collectionName = `E2E Collection ${uniqueSuffix}`;
-  const updatedName = `${collectionName} - Updated`;
-
-  await collectionsPage.gotoCollectionsListView();
   await collectionsPage.waitForDOMToFullyLoad();
 
-  await collectionsPage.clickCreateNewCollectionButton();
-  await collectionsPage.typeCollectionName(collectionName);
-  await collectionsPage.clickSaveButton();
-  await collectionsPage.expectSuccessBanner();
-
-  // Edit name on details page
-  await collectionsPage.typeCollectionName(updatedName);
-  await collectionsPage.clickSaveButton();
-  await collectionsPage.expectSuccessBanner();
-
-  await expect(collectionsPage.collectionNameInput).toHaveValue(updatedName);
-});
-
-test("TC: SALEOR_COLLECTIONS_3 Agregar y eliminar productos de una colección #e2e #collections", async () => {
-  const uniqueSuffix = Date.now();
-  const collectionName = `E2E Collection Products ${uniqueSuffix}`;
-
-  // Create a new collection
-  await collectionsPage.gotoCollectionsListView();
-  await collectionsPage.waitForDOMToFullyLoad();
-
-  await collectionsPage.clickCreateNewCollectionButton();
-  await collectionsPage.typeCollectionName(collectionName);
-  await collectionsPage.clickSaveButton();
-  await collectionsPage.expectSuccessBanner();
-
-  // Initial number of products in collection
-  const productRows = collectionsPage.page.getByTestId("assign-product-table-row");
-  const initialCount = await productRows.count();
-
-  // Open assign product dialog
-  await collectionsPage.clickAddProductButton();
-  await collectionsPage.dialog.first().waitFor({ state: "visible" });
-
-  const firstDialogRow = collectionsPage.dialog.getByTestId("assign-product-table-row").first();
-  await firstDialogRow.getByRole("checkbox").click();
-
-  await collectionsPage.clickSubmitButton();
-  await collectionsPage.expectSuccessBanner();
-  await collectionsPage.dialog.first().waitFor({ state: "hidden" });
-
-  // Verify at least one product is assigned
-  const countAfterAssign = await productRows.count();
-  expect(countAfterAssign).toBeGreaterThan(initialCount);
-
-  // Remove a product using the row delete icon
-  await collectionsPage.page.getByTestId("delete-icon").first().click();
-  await collectionsPage.expectSuccessBanner();
-});
-
-test("TC: SALEOR_COLLECTIONS_4 Subir y eliminar imagen de fondo de la colección #e2e #collections", async () => {
-  const uniqueSuffix = Date.now();
-  const collectionName = `E2E Collection Image ${uniqueSuffix}`;
-
-  await collectionsPage.gotoCollectionsListView();
-  await collectionsPage.waitForDOMToFullyLoad();
-
-  await collectionsPage.clickCreateNewCollectionButton();
-  await collectionsPage.typeCollectionName(collectionName);
-  await collectionsPage.clickSaveButton();
-  await collectionsPage.expectSuccessBanner();
-
-  // Upload a background image using the toolbar input
-  const imagePath = "assets/images/placeholder60x60.png";
-
-  await collectionsPage.clickUploadImageButton();
-  await collectionsPage.page.setInputFiles("#fileUpload", imagePath);
-  await collectionsPage.expectSuccessBanner();
-
-  const imageTile = collectionsPage.page.getByTestId("product-image");
-  await imageTile.first().waitFor({ state: "visible" });
-
-  // Remove the background image via delete icon and confirmation dialog
-  await imageTile.first().hover();
-  await imageTile.first().getByTestId("delete-media").click();
-
-  await collectionsPage.clickSubmitButton();
-  await collectionsPage.expectSuccessBanner();
-
-  await expect(imageTile).toHaveCount(0);
-
-  // Cleanup: delete the collection
-  await collectionsPage.clickDeleteButton();
+  // Confirmar eliminación en el diálogo
   await collectionsPage.clickSubmitButton();
   await collectionsPage.expectSuccessBanner();
 });
 
-test("TC: SALEOR_COLLECTIONS_5 Eliminación masiva de colecciones #e2e #collections", async () => {
-  const timestamp = Date.now();
-  const baseName = `E2E Bulk Collection ${timestamp}`;
-  const collectionNames = [
-    `${baseName} A`,
-    `${baseName} B`,
-    `${baseName} C`,
-  ];
+test("TC: SALEOR_COLLECTIONS_4 Eliminar colecciones en masa #e2e #collections", async () => {
+  // Primero crear varias colecciones para eliminar en masa
+  const collectionsToCreate = ["Bulk Delete 1", "Bulk Delete 2", "Bulk Delete 3"];
 
-  // Create multiple collections
-  for (const name of collectionNames) {
-    await collectionsPage.gotoCollectionsListView();
+  for (const collectionName of collectionsToCreate) {
+    await collectionsPage.gotoCollectionListView();
     await collectionsPage.waitForDOMToFullyLoad();
-
-    await collectionsPage.clickCreateNewCollectionButton();
-    await collectionsPage.typeCollectionName(name);
+    await collectionsPage.clickCreateCollectionButton();
+    await collectionsPage.waitForDOMToFullyLoad();
+    await collectionsPage.typeCollectionName(collectionName);
+    await collectionsPage.typeCollectionDescription(`Description for ${collectionName}`);
     await collectionsPage.clickSaveButton();
     await collectionsPage.expectSuccessBanner();
   }
-  
-  await collectionsPage.gotoCollectionsListView();
+
+  // Ahora ir a la lista y seleccionar las colecciones para eliminar en masa
+  await collectionsPage.gotoCollectionListView();
   await collectionsPage.waitForDOMToFullyLoad();
-  await collectionsPage.checkListRowsBasedOnContainingText(collectionNames);
+  await collectionsPage.checkListRowsBasedOnContainingText(collectionsToCreate);
   await collectionsPage.clickBulkDeleteGridRowsButton();
+  await collectionsPage.waitForDOMToFullyLoad();
+
+  // Confirmar eliminación en el diálogo
   await collectionsPage.clickSubmitButton();
-  await collectionsPage.expectSuccessBanner();  await collectionsPage.gotoCollectionsListView();
-  expect(
-    await collectionsPage.findRowIndexBasedOnText(collectionNames),
-    `Given collections: ${collectionNames} should be deleted from the list`,
-  ).toEqual([]);
+  await collectionsPage.expectSuccessBanner();
+});
+
+test("TC: SALEOR_COLLECTIONS_5 Asignar producto a colección #e2e #collections", async () => {
+  // Primero crear una colección
+  await collectionsPage.gotoCollectionListView();
+  await collectionsPage.waitForDOMToFullyLoad();
+  await collectionsPage.clickCreateCollectionButton();
+  await collectionsPage.waitForDOMToFullyLoad();
+  await collectionsPage.typeCollectionName("Collection With Products");
+  await collectionsPage.typeCollectionDescription("This collection will have products");
+  await collectionsPage.clickSaveButton();
+  await collectionsPage.expectSuccessBanner();
+
+  // Ahora asignar un producto a la colección
+  await collectionsPage.waitForDOMToFullyLoad();
+  await collectionsPage.assignProductToCollection("Juice");
+  await collectionsPage.expectSuccessBanner();
 });

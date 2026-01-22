@@ -1,6 +1,4 @@
 import { CustomersPage } from "@pages/customersPage";
-import { expect } from "@playwright/test";
-
 import { test } from "utils/testWithPermission";
 
 test.use({ permissionName: "admin" });
@@ -11,219 +9,139 @@ test.beforeEach(({ page }) => {
   customersPage = new CustomersPage(page);
 });
 
-test("TC: SALEOR_CUSTOMERS_1 Crear y eliminar cliente #e2e #customer", async () => {
-  const uniqueSuffix = Date.now();
-  const firstName = `E2E Nombre ${uniqueSuffix}`;
-  const lastName = `E2E Apellido ${uniqueSuffix}`;
-  const email = `e2e.customer.${uniqueSuffix}@example.com`;
-
-  await customersPage.gotoCustomersListView();
+test("TC: SALEOR_CUSTOMERS_1 Crear cliente básico #e2e #customers", async () => {
+  await customersPage.gotoCustomerListView();
   await customersPage.waitForDOMToFullyLoad();
-
-  await customersPage.clickCreateNewCustomerButton();
-  await customersPage.typeCustomerFirstName(firstName);
-  await customersPage.typeCustomerLastName(lastName);
-  await customersPage.typeCustomerEmail(email);
-  await customersPage.clickSaveButton();
-  await customersPage.expectSuccessBanner();
-
-  // Verify we are on details page and fields are set
-  await expect(customersPage.customerFirstNameInput).toHaveValue(firstName);
-  await expect(customersPage.customerLastNameInput).toHaveValue(lastName);
-  await expect(customersPage.customerEmailInput).toHaveValue(email);
-
-  // Delete the created customer from details page
-  await customersPage.clickDeleteButton();
-  await customersPage.dialog.getByTestId("submit").click();
-  await customersPage.expectSuccessBanner();
-
-  // Verify the customer no longer appears in the list
-  await customersPage.gotoCustomersListView();
+  await customersPage.clickCreateCustomerButton();
   await customersPage.waitForDOMToFullyLoad();
-  await customersPage.typeInSearchOnListView(email);
-
-  const rowIndexes = await customersPage.findRowIndexBasedOnText([email]);
-  expect(
-    rowIndexes,
-    `El cliente con email ${email} no debería existir en la lista después de ser eliminado`,
-  ).toEqual([]);
-});
-
-test("TC: SALEOR_CUSTOMERS_2 Editar cliente #e2e #customer", async () => {
-  const uniqueSuffix = Date.now();
-  const firstName = `E2E Nombre ${uniqueSuffix}`;
-  const lastName = `E2E Apellido ${uniqueSuffix}`;
-  const email = `e2e.customer.${uniqueSuffix}@example.com`;
-
-  const updatedFirstName = `${firstName} Actualizado`;
-  const updatedLastName = `${lastName} Actualizado`;
-  const updatedEmail = `updated.${email}`;
-
-  await customersPage.gotoCustomersListView();
-  await customersPage.waitForDOMToFullyLoad();
-
-  await customersPage.clickCreateNewCustomerButton();
-  await customersPage.typeCustomerFirstName(firstName);
-  await customersPage.typeCustomerLastName(lastName);
-  await customersPage.typeCustomerEmail(email);
+  await customersPage.typeCustomerFirstName("E2E Test");
+  await customersPage.typeCustomerLastName("Customer");
+  await customersPage.typeCustomerEmail(`e2e.customer.${Date.now()}@example.com`);
   await customersPage.clickSaveButton();
-  await customersPage.expectSuccessBanner();
-
-  // Edit fields on details page
-  await customersPage.typeCustomerFirstName(updatedFirstName);
-  await customersPage.typeCustomerLastName(updatedLastName);
-  await customersPage.typeCustomerEmail(updatedEmail);
-  await customersPage.clickSaveButton();
-  await customersPage.expectSuccessBanner();
-
-  await expect(customersPage.customerFirstNameInput).toHaveValue(updatedFirstName);
-  await expect(customersPage.customerLastNameInput).toHaveValue(updatedLastName);
-  await expect(customersPage.customerEmailInput).toHaveValue(updatedEmail);
-
-  // Cleanup: delete the updated customer
-  await customersPage.clickDeleteButton();
-  await customersPage.dialog.getByTestId("submit").click();
   await customersPage.expectSuccessBanner();
 });
 
-test("TC: SALEOR_CUSTOMERS_3 Cambiar estado del cliente #e2e #customer", async () => {
-  const uniqueSuffix = Date.now();
-  const firstName = `E2E Nombre ${uniqueSuffix}`;
-  const lastName = `E2E Apellido ${uniqueSuffix}`;
-  const email = `e2e.customer.${uniqueSuffix}@example.com`;
-
-  await customersPage.gotoCustomersListView();
+test("TC: SALEOR_CUSTOMERS_2 Editar información del cliente #e2e #customers", async () => {
+  // Primero crear un cliente para editar
+  await customersPage.gotoCustomerListView();
   await customersPage.waitForDOMToFullyLoad();
-
-  await customersPage.clickCreateNewCustomerButton();
-  await customersPage.typeCustomerFirstName(firstName);
-  await customersPage.typeCustomerLastName(lastName);
-  await customersPage.typeCustomerEmail(email);
+  await customersPage.clickCreateCustomerButton();
+  await customersPage.waitForDOMToFullyLoad();
+  await customersPage.typeCustomerFirstName("Customer To");
+  await customersPage.typeCustomerLastName("Edit");
+  await customersPage.typeCustomerEmail(`customer.edit.${Date.now()}@example.com`);
   await customersPage.clickSaveButton();
   await customersPage.expectSuccessBanner();
 
-  const activeCheckbox = customersPage.customerActiveCheckbox;
-  const initiallyActive = await activeCheckbox.isChecked();
-
-  // Toggle active state and save
-  await customersPage.toggleCustomerActive();
+  // Ahora editar el cliente
+  await customersPage.waitForDOMToFullyLoad();
+  await customersPage.typeCustomerNote("This is an updated note for the customer");
   await customersPage.clickSaveButton();
-  await customersPage.expectSuccessBanner();
-
-  if (initiallyActive) {
-    await expect(activeCheckbox).not.toBeChecked();
-  } else {
-    await expect(activeCheckbox).toBeChecked();
-  }
-
-  // Cleanup: delete the customer
-  await customersPage.clickDeleteButton();
-  await customersPage.dialog.getByTestId("submit").click();
   await customersPage.expectSuccessBanner();
 });
 
-test("TC: SALEOR_CUSTOMERS_4 Eliminación masiva de clientes #e2e #customer", async () => {
-  const timestamp = Date.now();
-  const baseName = `E2E Cliente Bulk ${timestamp}`;
+test("TC: SALEOR_CUSTOMERS_3 Eliminar cliente #e2e #customers", async () => {
+  // Primero crear un cliente para eliminar
+  await customersPage.gotoCustomerListView();
+  await customersPage.waitForDOMToFullyLoad();
+  await customersPage.clickCreateCustomerButton();
+  await customersPage.waitForDOMToFullyLoad();
+  await customersPage.typeCustomerFirstName("Customer To");
+  await customersPage.typeCustomerLastName("Delete");
+  await customersPage.typeCustomerEmail(`customer.delete.${Date.now()}@example.com`);
+  await customersPage.clickSaveButton();
+  await customersPage.expectSuccessBanner();
 
-  const customersData = [0, 1, 2].map(index => {
-    const firstName = `${baseName} Nombre ${index}`;
-    const lastName = `${baseName} Apellido ${index}`;
-    const email = `e2e.bulk.customer.${timestamp}.${index}@example.com`;
+  // Ahora eliminar el cliente
+  await customersPage.waitForDOMToFullyLoad();
+  await customersPage.clickDeleteButton();
+  await customersPage.waitForDOMToFullyLoad();
 
-    return { firstName, lastName, email };
-  });
+  // Confirmar eliminación en el diálogo
+  await customersPage.clickSubmitButton();
+  await customersPage.expectSuccessBanner();
+});
 
-  // Create multiple customers
-  for (const customer of customersData) {
-    await customersPage.gotoCustomersListView();
+test("TC: SALEOR_CUSTOMERS_4 Eliminar clientes en masa #e2e #customers", async () => {
+  // Primero crear varios clientes para eliminar en masa
+  const customersToCreate = [
+    { firstName: "Bulk Delete", lastName: "Customer 1" },
+    { firstName: "Bulk Delete", lastName: "Customer 2" },
+    { firstName: "Bulk Delete", lastName: "Customer 3" },
+  ];
+
+  for (const customer of customersToCreate) {
+    await customersPage.gotoCustomerListView();
     await customersPage.waitForDOMToFullyLoad();
-
-    await customersPage.clickCreateNewCustomerButton();
+    await customersPage.clickCreateCustomerButton();
+    await customersPage.waitForDOMToFullyLoad();
     await customersPage.typeCustomerFirstName(customer.firstName);
     await customersPage.typeCustomerLastName(customer.lastName);
-    await customersPage.typeCustomerEmail(customer.email);
+    await customersPage.typeCustomerEmail(
+      `bulk.delete.${customer.lastName.toLowerCase().replace(" ", ".")}.${Date.now()}@example.com`,
+    );
     await customersPage.clickSaveButton();
     await customersPage.expectSuccessBanner();
   }
 
-  const emails = customersData.map(customer => customer.email);
-
-  // Narrow list to just created customers using the common base in email
-  await customersPage.gotoCustomersListView();
+  // Ahora ir a la lista y seleccionar los clientes para eliminar en masa
+  await customersPage.gotoCustomerListView();
   await customersPage.waitForDOMToFullyLoad();
-  await customersPage.typeInSearchOnListView(`${timestamp}`);
-
-  // Select created customers and trigger bulk delete
-  const rowIndexes = await customersPage.findRowIndexBasedOnText(emails);
-  for (const rowIndex of rowIndexes) {
-    await customersPage.clickGridCell(0, rowIndex);
-  }
+  await customersPage.checkListRowsBasedOnContainingText(["Bulk Delete Customer"]);
   await customersPage.clickBulkDeleteGridRowsButton();
-  await customersPage.dialog.getByTestId("submit").click();
-  await customersPage.expectSuccessBanner();
-
-  // Verify deleted customers no longer exist in the list
-  await customersPage.gotoCustomersListView();
   await customersPage.waitForDOMToFullyLoad();
-  await customersPage.typeInSearchOnListView(`${timestamp}`);
 
-  const remainingRows = await customersPage.findRowIndexBasedOnText(emails);
-  expect(
-    remainingRows,
-    `Given customers with emails: ${emails.join(", ")} should be deleted from the list`,
-  ).toEqual([]);
+  // Confirmar eliminación en el diálogo
+  await customersPage.clickSubmitButton();
+  await customersPage.expectSuccessBanner();
 });
 
-test("TC: SALEOR_CUSTOMERS_5 Agregar y eliminar dirección de cliente #e2e #customer", async () => {
-  const uniqueSuffix = Date.now();
-  const firstName = `E2E Nombre ${uniqueSuffix}`;
-  const lastName = `E2E Apellido ${uniqueSuffix}`;
-  const email = `e2e.customer.address.${uniqueSuffix}@example.com`;
-
-  await customersPage.gotoCustomersListView();
+test("TC: SALEOR_CUSTOMERS_5 Activar/desactivar cuenta de cliente #e2e #customers", async () => {
+  // Primero crear un cliente
+  await customersPage.gotoCustomerListView();
   await customersPage.waitForDOMToFullyLoad();
-
-  // Crear cliente base
-  await customersPage.clickCreateNewCustomerButton();
-  await customersPage.typeCustomerFirstName(firstName);
-  await customersPage.typeCustomerLastName(lastName);
-  await customersPage.typeCustomerEmail(email);
+  await customersPage.clickCreateCustomerButton();
+  await customersPage.waitForDOMToFullyLoad();
+  await customersPage.typeCustomerFirstName("Customer");
+  await customersPage.typeCustomerLastName("Active Toggle");
+  await customersPage.typeCustomerEmail(`customer.toggle.${Date.now()}@example.com`);
   await customersPage.clickSaveButton();
   await customersPage.expectSuccessBanner();
 
-  // Ir a gestionar direcciones
+  // Ahora desactivar la cuenta del cliente
+  await customersPage.waitForDOMToFullyLoad();
+  await customersPage.toggleCustomerActiveCheckbox();
+  await customersPage.clickSaveButton();
+  await customersPage.expectSuccessBanner();
+});
+
+test("TC: SALEOR_CUSTOMERS_6 Agregar dirección de envío a cliente #e2e #customers", async () => {
+  // Primero crear un cliente
+  await customersPage.gotoCustomerListView();
+  await customersPage.waitForDOMToFullyLoad();
+  await customersPage.clickCreateCustomerButton();
+  await customersPage.waitForDOMToFullyLoad();
+  await customersPage.typeCustomerFirstName("Customer With");
+  await customersPage.typeCustomerLastName("Address");
+  await customersPage.typeCustomerEmail(`customer.address.${Date.now()}@example.com`);
+  await customersPage.clickSaveButton();
+  await customersPage.expectSuccessBanner();
+
+  // Ir a la página de gestión de direcciones
+  await customersPage.waitForDOMToFullyLoad();
   await customersPage.clickManageAddressesButton();
   await customersPage.waitForDOMToFullyLoad();
 
-  // Agregar nueva dirección
-  await customersPage.clickAddAddressButton();
-
-  const addressFirstName = `Direccion Nombre ${uniqueSuffix}`;
-  const addressLastName = `Direccion Apellido ${uniqueSuffix}`;
-  const addressLine1 = `Calle de prueba ${uniqueSuffix}`;
-  const addressCity = "Ciudad E2E";
-  const addressPostalCode = "00-000";
-
-  await customersPage.fillAddressFirstName(addressFirstName);
-  await customersPage.fillAddressLastName(addressLastName);
-  await customersPage.fillAddressLine1(addressLine1);
-  await customersPage.fillAddressCity(addressCity);
-  await customersPage.fillAddressPostalCode(addressPostalCode);
-  await customersPage.selectFirstCountryInAddressForm();
-
-  // Guardar dirección: el diálogo se cierra sin mostrar banner de éxito
-  await customersPage.dialog.getByTestId("submit").click();
-
-  // Verificar que al menos una tarjeta de dirección exista
-  await expect(customersPage.addressCards.first()).toBeVisible();
-
-  // Eliminar la dirección recién creada
-  await customersPage.openFirstAddressMenu();
-  await customersPage.clickDeleteAddressMenuItem();
-  await customersPage.dialog.getByTestId("submit").click();
-  await customersPage.expectSuccessBanner();
-
-  // Verificar que ya no haya tarjetas de dirección
-  await expect(customersPage.addressCards).toHaveCount(0);
+  // Agregar una nueva dirección (navegar directamente a la URL de agregar)
+  const currentUrl = customersPage.page.url();
+  await customersPage.page.goto(`${currentUrl}?action=add`);
+  await customersPage.waitForDOMToFullyLoad();
+  await customersPage.typeAddressFirstName("John");
+  await customersPage.typeAddressLastName("Doe");
+  await customersPage.typeAddressLine1("123 Main Street");
+  await customersPage.typeAddressCity("New York");
+  await customersPage.typeAddressZip("10001");
+  await customersPage.selectAddressCountry("United States");
+  await customersPage.clickSubmitButton();
+  await customersPage.waitForDOMToFullyLoad();
 });

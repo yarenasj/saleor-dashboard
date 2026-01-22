@@ -1,87 +1,79 @@
 import { URL_LIST } from "@data/url";
-import { DeleteDialog } from "@dialogs/deleteDialog";
 import { BasePage } from "@pages/basePage";
 import type { Page } from "@playwright/test";
 
 export class ChannelsPage extends BasePage {
   readonly page: Page;
-  readonly deleteDialog: DeleteDialog;
 
   constructor(
     page: Page,
     readonly addChannelButton = page.getByTestId("add-channel"),
+    readonly channelList = page.getByTestId("channel-list"),
+    readonly channelRow = page.getByTestId("channel-row"),
+    readonly channelNameCell = page.getByTestId("name"),
+    readonly deleteChannelButton = page.getByTestId("delete-channel"),
     readonly channelNameInput = page.getByTestId("channel-name-input"),
-    readonly channelSlugInput = page.getByTestId("slug-name-input"),
-    readonly currencySelect = page.getByTestId("channel-currency-select-input"),
-    readonly countrySelect = page.getByTestId("country-select-input"),
+    readonly slugNameInput = page.getByTestId("slug-name-input"),
+    readonly channelCurrencySelect = page.getByTestId("channel-currency-select-input"),
+    readonly countrySelectInput = page.getByTestId("country-select-input"),
+    readonly deleteExpiredOrderInput = page.getByTestId("delete-expired-order-input"),
+    readonly generalInformation = page.getByTestId("general-information"),
     readonly saveButton = page.getByTestId("button-bar-confirm"),
   ) {
     super(page);
     this.page = page;
-    this.deleteDialog = new DeleteDialog(page);
   }
 
-  async gotoChannelsListView() {
+  async gotoChannelListView() {
     await this.page.goto(URL_LIST.channels);
   }
 
-  async clickCreateNewChannelButton() {
+  async gotoExistingChannelPage(channelId: string) {
+    const channelUrl = URL_LIST.channels + channelId;
+
+    await console.log("Navigating to channel details: " + channelUrl);
+    await this.page.goto(channelUrl);
+  }
+
+  async clickAddChannelButton() {
     await this.addChannelButton.click();
-  }
-
-  async typeChannelName(name: string) {
-    await this.channelNameInput.fill(name);
-  }
-
-  async typeChannelSlug(slug: string) {
-    await this.channelSlugInput.fill(slug);
-  }
-
-  async selectCurrency(code: string) {
-    await this.currencySelect.click();
-
-    await this.page.getByRole("option", { name: new RegExp(code, "i") }).first().click();
-  }
-
-  async selectDefaultCountry(countryName: string) {
-    await this.countrySelect.click();
-
-    await this.page.getByRole("option", { name: new RegExp(countryName, "i") }).first().click();
   }
 
   async clickSaveButton() {
     await this.saveButton.click();
   }
 
-  async openDeleteDialogForChannel(channelName: string) {
-    const row = this.page.getByTestId("channel-row").filter({ hasText: channelName }).first();
-
-    await row.getByTestId("delete-channel").click();
+  async typeChannelName(channelName: string) {
+    await this.channelNameInput.fill(channelName);
   }
 
-  async openChannelDetailsFromList(channelName: string) {
-    const row = this.page.getByTestId("channel-row").filter({ hasText: channelName }).first();
-
-    await row.click();
+  async typeSlugName(slugName: string) {
+    await this.slugNameInput.fill(slugName);
   }
 
-  async toggleChannelStatus() {
-    await this.page.getByTestId("channel-status-toggle").click();
+  async selectCurrency(currency: string) {
+    await this.channelCurrencySelect.click();
+    await this.page.locator('input[name="currencyCode"]').fill(currency);
+    await this.page.waitForTimeout(500);
+    await this.page.getByRole("option", { name: currency }).first().click();
   }
 
-  async expectChannelStatusLabel(expected: "Active" | "Inactive") {
-    await this.page.getByText(expected, { exact: true }).waitFor({ state: "visible" });
+  async selectCountry(country: string) {
+    await this.countrySelectInput.click();
+    await this.page.locator('input[name="defaultCountry"]').fill(country);
+    await this.page.waitForTimeout(500);
+    await this.page.getByRole("option", { name: country }).first().click();
   }
 
-  async expectChannelVisibleInList(channelName: string) {
-    const row = this.page.getByTestId("channel-row").filter({ hasText: channelName });
-
-    await row.first().waitFor({ state: "visible" });
+  async typeDeleteExpiredOrderDays(days: string) {
+    await this.deleteExpiredOrderInput.fill(days);
   }
 
-  async expectChannelNotVisibleInList(channelName: string) {
-    const row = this.page.getByTestId("channel-row").filter({ hasText: channelName });
+  async clickDeleteChannelButton() {
+    await this.deleteChannelButton.first().click();
+  }
 
-    await row.first().waitFor({ state: "detached" });
+  async getChannelNameFromList(index: number = 0) {
+    return await this.channelNameCell.nth(index).textContent();
   }
 }

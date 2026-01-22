@@ -1,7 +1,6 @@
 import { URL_LIST } from "@data/url";
 import { BasePage } from "@pages/basePage";
 import type { Page } from "@playwright/test";
-import { expect } from "@playwright/test";
 
 export class CollectionsPage extends BasePage {
   readonly page: Page;
@@ -11,71 +10,62 @@ export class CollectionsPage extends BasePage {
     readonly createCollectionButton = page.getByTestId("create-collection"),
     readonly collectionNameInput = page.getByTestId("collection-name-input"),
     readonly saveButton = page.getByTestId("button-bar-confirm"),
+    readonly deleteButton = page.getByTestId("button-bar-delete"),
     readonly addProductButton = page.getByTestId("add-product"),
-    readonly uploadImageButton = page.getByTestId("upload-image-button"),
   ) {
     super(page);
     this.page = page;
   }
 
-  async gotoCollectionsListView() {
+  async gotoCollectionListView() {
     await this.page.goto(URL_LIST.collections);
   }
 
-  async clickCreateNewCollectionButton() {
+  async gotoExistingCollectionPage(collectionId: string) {
+    const collectionUrl = URL_LIST.collections + collectionId;
+
+    await console.log("Navigating to collection details: " + collectionUrl);
+    await this.page.goto(collectionUrl);
+  }
+
+  async clickCreateCollectionButton() {
     await this.createCollectionButton.click();
-  }
-
-  async clickAddProductButton() {
-    await this.addProductButton.click();
-  }
-
-  async clickUploadImageButton() {
-    await this.uploadImageButton.click();
-  }
-
-  async typeCollectionName(name: string) {
-    await this.collectionNameInput.fill(name);
   }
 
   async clickSaveButton() {
     await this.saveButton.click();
   }
 
-  async selectCollectionsByNames(names: string[]) {
-    await this.waitForGrid();
-
-    const rows = this.gridCanvas.locator("table tbody tr");
-    const rowCount = await rows.count();
-
-    const indexesToSelect: number[] = [];
-
-    for (let i = 0; i < rowCount; i++) {
-      const text = await rows.nth(i).innerText();
-
-      if (names.some(name => text.includes(name))) {
-        indexesToSelect.push(i);
-      }
-    }
-
-    for (const rowIndex of indexesToSelect) {
-      await this.clickGridCell(0, rowIndex);
-    }
+  async clickDeleteButton() {
+    await this.deleteButton.click();
   }
 
-  async expectCollectionVisibleInList(name: string) {
-    await this.expectGridToBeAttached();
-
-    const rowsText = await this.page.locator("table tr").allTextContents();
-
-    expect(rowsText.some(text => text.includes(name))).toBeTruthy();
+  async typeCollectionName(collectionName: string) {
+    await this.collectionNameInput.fill(collectionName);
   }
 
-  async expectCollectionNotVisibleInList(name: string) {
-    await this.expectGridToBeAttached();
+  async typeCollectionDescription(description: string) {
+    const descriptionEditor = this.page.getByTestId("rich-text-editor-description");
 
-    const rowsText = await this.page.locator("table tr").allTextContents();
+    await descriptionEditor.locator('[contenteditable="true"]').fill(description);
+  }
 
-    expect(rowsText.some(text => text.includes(name))).toBeFalsy();
+  async clickAddProductButton() {
+    await this.addProductButton.click();
+  }
+
+  async assignProductToCollection(productName: string) {
+    await this.clickAddProductButton();
+    await this.waitForDOMToFullyLoad();
+    
+    // Buscar el producto en el diálogo de asignación
+    await this.page.getByPlaceholder("Search Products").fill(productName);
+    await this.page.waitForTimeout(1000);
+    
+    // Seleccionar el primer producto de los resultados
+    await this.page.locator('[type="checkbox"]').first().click();
+    
+    // Confirmar asignación
+    await this.clickSubmitButton();
   }
 }
